@@ -6,7 +6,7 @@ Guía para desplegar **Kavana Manufacturing** en producción.
 
 | Capa | Servicio |
 |------|----------|
-| Frontend (React SPA) | **Vercel** → `manufacturing.kavanasystems.com` |
+| Frontend (React SPA) | **Vercel** → `www.manufacturing.kavanasystems.com` |
 | Backend (NestJS API) | **Render** → `kavana-api.onrender.com` |
 | Base de datos | **Render PostgreSQL** o **Supabase** |
 | Redis (colas BullMQ) | **Upstash** (gratis) |
@@ -57,7 +57,7 @@ Al crearse, copiar la **Internal Database URL** → pegarla como variable de ent
 | `REDIS_PASSWORD` | de Upstash | Token de conexión |
 | `JWT_SECRET` | *** aleatoria | `openssl rand -hex 32` |
 | `ALLOW_MOCK_AUTH` | `true` | Para que funcione sin login real |
-| `FRONTEND_ORIGIN` | `https://manufacturing.kavanasystems.com` | CORS |
+| `FRONTEND_ORIGIN` | `https://www.manufacturing.kavanasystems.com` | CORS |
 | `METRICS_PORT` | `9464` | Opcional, observabilidad |
 | `LLM_PROVIDER` | `openrouter` (o el que uses) | Solo si usas AI Advisor |
 
@@ -88,7 +88,7 @@ curl https://kavana-api.onrender.com/health
 
 ### 2.2 Añadir dominio
 
-1. Settings → **Domains** → `manufacturing.kavanasystems.com`
+1. Settings → **Domains** → `www.manufacturing.kavanasystems.com`
 2. Añadir registro CNAME en tu DNS:
    - **Type:** `CNAME`
    - **Name:** `manufacturing`
@@ -135,7 +135,7 @@ DATABASE_URL=postgresql://... node database/scripts/run-postgres-smoke.js
 curl https://kavana-api.onrender.com/health
 
 # 2. Login desde el frontend
-open https://manufacturing.kavanasystems.com
+open https://www.manufacturing.kavanasystems.com
 
 # 3. Probar mock auth
 curl -H "Authorization: Bearer mock-token" https://kavana-api.onrender.com/tenant/capabilities

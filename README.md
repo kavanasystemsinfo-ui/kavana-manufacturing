@@ -40,7 +40,7 @@
 
 **En resumen:** las decisiones son humanas. La IA actuó como un par de programación que ejecuta, no como un arquitecto que diseña. El repositorio contiene el código; el criterio es de Jorge.
 
-**[🎯 Live Demo →](https://manufacturing.kavanasystems.com)**: Tenant: `demo`, Usuario: `admin`, Contraseña: `admin123`
+**[🎯 Live Demo →](https://www.manufacturing.kavanasystems.com)**: Tenant: `demo`, Usuario: `admin`, Contraseña: `admin123`
 
 ---
 
@@ -180,7 +180,7 @@ docker compose up -d
 # en .env (ver los comentarios del fichero).
 ```
 
-**Demo online:** https://manufacturing.kavanasystems.com  
+**Demo online:** https://www.manufacturing.kavanasystems.com  
 **Health check API:** https://kavana-manufacturing-api.onrender.com/api/v1/health
 
 ---
