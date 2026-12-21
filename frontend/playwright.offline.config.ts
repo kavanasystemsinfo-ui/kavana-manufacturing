@@ -33,7 +33,9 @@ export default defineConfig({
   ],
   webServer: [
     {
-      command: 'node dist/main.js',
+      // La API no arranca sin el esquema completo y Playwright levanta los
+      // webServer antes del globalSetup: la base se prepara aquí (es idempotente).
+      command: 'node ../database/scripts/e2e-setup.js && node dist/main.js',
       cwd: '../backend',
       url: `http://localhost:${BACKEND_PORT}/api/v1/health`,
       reuseExistingServer: !process.env.CI,

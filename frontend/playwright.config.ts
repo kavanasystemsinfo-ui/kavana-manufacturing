@@ -32,7 +32,9 @@ export default defineConfig({
     {
       // El frontend habla con el backend a través del proxy de Vite, así que el
       // backend tiene que estar escuchando antes de la primera petición.
-      command: 'node dist/main.js',
+      // La API no arranca sin el esquema completo y Playwright levanta los
+      // webServer antes del globalSetup: la base se prepara aquí (es idempotente).
+      command: 'node ../database/scripts/e2e-setup.js && node dist/main.js',
       cwd: '../backend',
       url: `http://localhost:${BACKEND_PORT}/api/v1/health`,
       reuseExistingServer: !process.env.CI,
