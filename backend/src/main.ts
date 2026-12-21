@@ -3,6 +3,8 @@ import 'reflect-metadata';
 import { initOtelSDK } from './telemetry/sdk.js';
 import { NestFactory } from '@nestjs/core';
 import { AppModule } from './app.module.js';
+import { postgresPool } from './db/postgres.provider.js';
+import { comprobarEsquema } from './db/schema-check.js';
 import { GlobalExceptionFilter } from './common/filters/global-exception.filter.js';
 import { ApiDeprecationWarningMiddleware } from './common/middleware/deprecation.middleware.js';
 import { ApiVersioningMiddleware } from './common/middleware/versioning.middleware.js';
@@ -10,7 +12,26 @@ import { HEALTH_PAYLOAD } from './health/health.controller.js';
 import type { ExceptionFilter, ArgumentsHost } from '@nestjs/common';
 import { HttpException } from '@nestjs/common';
 
+/** Con una migración sin aplicar no se arranca: Render mantiene la versión anterior. */
+async function exigirEsquema(): Promise<void> {
+  const resultado = await comprobarEsquema(postgresPool);
+  if (resultado.estado === 'deriva') {
+    console.error(
+      `[backend] No arranco: la base de datos no tiene el esquema que espera este código:\n  - ${resultado.diferencias.join('\n  - ')}\n` +
+        'Aplica las migraciones pendientes de database/migrations y vuelve a desplegar.',
+    );
+    process.exit(1);
+  }
+  if (resultado.estado === 'sin-comprobar') {
+    console.warn(`[backend] Esquema sin comprobar: ${resultado.motivo}`);
+  } else {
+    console.log('[backend] Esquema de la base de datos comprobado');
+  }
+}
+
 async function bootstrap(): Promise<void> {
+  await exigirEsquema();
+
   // ── Telemetría ANTES de NestJS ──
   const otel = await initOtelSDK();
 

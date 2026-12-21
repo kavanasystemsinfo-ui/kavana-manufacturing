@@ -286,6 +286,18 @@ autorización del panel de plataforma se resuelve por identidad
 Producción viva (backend `/api/v1/health` y frontend en 200), CI con los seis jobs
 en verde, cero alertas Dependabot abiertas y 557 tests de backend pasando.
 
+## Ronda 8: Migración 045 sin aplicar en producción (2026-12-21) — RESUELTO
+
+**Síntoma**: desde el despliegue del PR #81 (2026-11-18), registrar un parte devolvía 400: `column "quantity_unit" does not exist`.
+
+**Causa**: el código se despliega solo al fusionar, pero las migraciones se aplican a mano, y la 045 no se aplicó en `kavana_mes`. El CI seguía en verde porque crea sus bases desde la cadena.
+
+**Resolución**: 045 aplicada el 2026-12-21. Además, la API compara la base con `database/expected-schema.json` al arrancar (`backend/src/db/schema-check.ts`) y no arranca si faltan tablas o columnas, o si cambia un tipo: Render mantiene la versión anterior. Si la base no contesta, avisa y arranca.
+
+**Consecuencia**: las migraciones se aplican ANTES de fusionar el código que las necesita, y han de ser compatibles con la versión en marcha.
+
+---
+
 ## Ronda 7: Producción tenía un esquema de otra generación (2026-09-27) — RESUELTO
 
 **El registro de partes del operario estuvo roto en producción desde el 7 de agosto
