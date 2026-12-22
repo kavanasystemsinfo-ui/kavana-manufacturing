@@ -1,6 +1,6 @@
 /**
  * Resumen de una orden para el operario: cuánto lleva hecho, si está parada y
- * qué bloques ha registrado. Todo sale de la orden y de sus bloques; nada se
+ * qué partes lleva su puesto. Todo sale de la orden y de sus bloques; nada se
  * recalcula en el servidor.
  */
 export interface SummaryOrder {
@@ -11,6 +11,7 @@ export interface SummaryOrder {
 
 export interface SummaryLog {
   id: string;
+  workstation_id?: string | null;
   type: 'produccion' | 'parada';
   downtime_reason: string | null;
   start_time: string;
@@ -50,6 +51,16 @@ export function humanizeReason(reason: string | null | undefined): string | null
   const text = reason?.replace(/_/g, ' ').replace(/\s+/g, ' ').trim();
   if (!text) return null;
   return text.charAt(0).toUpperCase() + text.slice(1);
+}
+
+/**
+ * Partes del puesto del operario. En una línea, varios puestos apuntan en la misma
+ * orden: sin este filtro se mezclan sus paradas, su estado y su hora de fin (T-203).
+ * Sin puesto asignado se ven todos, y un parte sin puesto no se esconde.
+ */
+export function logsDePuesto<T extends { workstation_id?: string | null }>(logs: T[], workstationId: string | null | undefined): T[] {
+  if (!workstationId) return logs;
+  return logs.filter((l) => !l.workstation_id || l.workstation_id === workstationId);
 }
 
 function byStartDesc(a: SummaryLog, b: SummaryLog): number {
@@ -131,7 +142,10 @@ function thousands(n: number): string {
 export function describeBlock(log: SummaryLog): string {
   if (log.type === 'parada') {
     const reason = humanizeReason(log.downtime_reason) ?? 'sin motivo';
-    return `${hhmm(log.start_time)} · Parada: ${reason}`;
+    // La del simulador trae su final; la que se pulsa en el panel empieza y acaba en el mismo instante.
+    const inicio = hhmm(log.start_time);
+    const fin = hhmm(log.end_time);
+    return `${fin === inicio ? inicio : `${inicio}–${fin}`} · Parada: ${reason}`;
   }
   const good = thousands(num(log.produced_quantity));
   const bad = num(log.defect_quantity);

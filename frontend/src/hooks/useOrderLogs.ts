@@ -1,13 +1,14 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { fetchOrderLogs, type MyTimeLog } from '../api/my-time-logs.js';
 import { useHmiStore } from '../store/hmi-store.js';
+import { logsDePuesto } from '../utils/order-summary.js';
 
 /**
- * Bloques de la orden abierta. Se recarga cuando cambia la cola offline o
+ * Partes de la orden abierta en el puesto del operario. Se recarga cuando cambia la cola offline o
  * termina una sincronización, porque un bloque recién declarado no existe en el
  * servidor hasta que llega: justo entonces el operario espera verlo en la lista.
  */
-export function useOrderLogs(orderId: string | null): { logs: MyTimeLog[]; isLoading: boolean } {
+export function useOrderLogs(orderId: string | null, workstationId: string | null): { logs: MyTimeLog[]; isLoading: boolean } {
   const [logs, setLogs] = useState<MyTimeLog[]>([]);
   const [isLoading, setIsLoading] = useState(false);
   const pendingCount = useHmiStore((s) => s.pendingCount);
@@ -32,5 +33,6 @@ export function useOrderLogs(orderId: string | null): { logs: MyTimeLog[]; isLoa
     void refresh();
   }, [refresh, pendingCount, isSyncing]);
 
-  return { logs, isLoading };
+  const propios = useMemo(() => logsDePuesto(logs, workstationId), [logs, workstationId]);
+  return { logs: propios, isLoading };
 }

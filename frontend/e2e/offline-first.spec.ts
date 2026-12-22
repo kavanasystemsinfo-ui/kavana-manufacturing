@@ -149,6 +149,9 @@ test.describe('Offline-first: el HMI en planta sin red', () => {
     await tarjetaOrden(page).click();
     await expect(page.getByRole('heading', { name: 'Panel de Operario' })).toBeVisible();
 
+    // Si el puesto ya tiene un parte hoy, las horas vienen puestas y plegadas.
+    const cambiarHoras = page.getByRole('button', { name: 'Cambiar horas' });
+    await cambiarHoras.click({ timeout: 3000 }).catch(() => undefined);
     const horas = page.locator('input[type="time"]');
     await horas.nth(0).fill('08:00');
     await horas.nth(1).fill('09:00');

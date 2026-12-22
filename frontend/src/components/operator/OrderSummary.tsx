@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { describeBlock, formatMinutes, minutesSince, statusLabel, type OrderSummaryData } from '../../utils/order-summary.js';
+import { minutesSince, statusLabel, type OrderSummaryData } from '../../utils/order-summary.js';
 import { orderLabel } from '../../utils/order-queue.js';
 import { formatPercent } from '../../utils/quick-block.js';
 
@@ -16,46 +16,39 @@ interface Props {
   onBack: () => void;
   onPause: () => void;
   onResume: () => void;
+  onIncidencia: () => void;
 }
 
 const styles = {
   classic: {
-    card: 'mb-6 rounded-lg border border-slate-200 bg-white p-5 shadow-sm',
-    back: 'text-sm font-medium text-slate-500 hover:text-kavana-orange',
-    code: 'text-xs font-semibold uppercase tracking-wider text-slate-600',
-    title: 'mt-1 text-2xl font-bold text-slate-900',
-    meta: 'mt-1 text-sm text-slate-500',
-    track: 'mt-5 h-3 overflow-hidden rounded-full bg-slate-200',
+    card: 'mb-4 rounded-lg border border-slate-200 bg-white p-4 shadow-sm',
+    back: 'min-h-[44px] pr-3 text-sm font-medium text-slate-500 hover:text-kavana-orange',
+    code: 'text-sm font-semibold text-slate-600',
+    title: 'text-2xl font-bold text-slate-900',
+    track: 'mt-3 h-3 overflow-hidden rounded-full bg-slate-200',
     bar: 'h-full rounded-full bg-kavana-orange',
     big: 'text-slate-900',
-    label: 'text-xs font-medium text-slate-500',
-    stat: 'rounded-lg border border-slate-200 bg-slate-50 p-3',
+    dim: 'text-slate-600',
     running: 'bg-emerald-100 text-emerald-700',
     stopped: 'bg-rose-100 text-rose-700',
     pause: 'bg-rose-600 text-white hover:bg-rose-700',
     resume: 'bg-emerald-600 text-white hover:bg-emerald-700',
-    listTitle: 'mt-6 text-xs font-bold uppercase tracking-wider text-slate-500',
-    row: 'border-b border-slate-100 py-2 text-sm text-slate-700 last:border-0',
-    empty: 'mt-2 text-sm text-slate-400',
+    incidencia: 'border border-slate-300 bg-white text-slate-700 hover:bg-slate-100',
   },
   kavana: {
-    card: 'mb-6 rounded-2xl border-2 border-kavana-orange/40 bg-kavana-dark/70 p-5 shadow-inner',
-    back: 'text-sm font-bold text-slate-400 hover:text-kavana-orange',
-    code: 'text-sm font-bold uppercase tracking-[0.24em] text-slate-400',
-    title: 'mt-2 text-3xl font-black text-white md:text-4xl',
-    meta: 'mt-2 text-slate-300',
-    track: 'mt-5 h-4 overflow-hidden rounded-full bg-kavana-surface',
+    card: 'mb-3 rounded-2xl border-2 border-kavana-orange/40 bg-kavana-dark/70 px-4 py-2 shadow-inner',
+    back: 'min-h-[44px] pr-3 text-sm font-bold text-slate-400 hover:text-kavana-orange',
+    code: 'text-sm font-bold text-slate-300',
+    title: 'text-2xl font-black text-white md:text-3xl',
+    track: 'mt-3 h-3 overflow-hidden rounded-full bg-kavana-surface',
     bar: 'h-full rounded-full bg-kavana-orange',
     big: 'text-white',
-    label: 'text-xs font-bold uppercase tracking-wider text-slate-400',
-    stat: 'rounded-xl border border-kavana-steel/20 bg-kavana-surface/60 p-3',
+    dim: 'text-slate-300',
     running: 'bg-emerald-500/20 text-emerald-300 ring-1 ring-emerald-500/40',
     stopped: 'bg-rose-500/20 text-rose-300 ring-1 ring-rose-500/40',
     pause: 'bg-rose-600 text-white hover:bg-rose-500',
     resume: 'bg-emerald-600 text-white hover:bg-emerald-500',
-    listTitle: 'mt-6 text-xs font-bold uppercase tracking-[0.2em] text-slate-400',
-    row: 'border-b border-kavana-steel/20 py-2 text-sm text-slate-300 last:border-0',
-    empty: 'mt-2 text-sm text-slate-500',
+    incidencia: 'border border-kavana-orange/50 bg-kavana-surface text-kavana-orange hover:bg-kavana-steel/30',
   },
 } as const;
 
@@ -74,78 +67,50 @@ function useStoppedMinutes(since: string | null): number {
   return minutesSince(since);
 }
 
-export function OrderSummary({ variant, order, productName, workstationName, operatorName, summary, busy, onBack, onPause, onResume }: Props) {
+export function OrderSummary({ variant, order, productName, workstationName, operatorName, summary, busy, onBack, onPause, onResume, onIncidencia }: Props) {
   const s = styles[variant];
   const stoppedMinutes = useStoppedMinutes(summary.stoppedSince);
-  const meta = [workstationName, operatorName].filter(Boolean).join(' · ');
+  const meta = [orderLabel(order), workstationName, operatorName].filter(Boolean).join(' · ');
+  const boton = 'min-h-[64px] flex-1 rounded-xl px-6 text-lg font-bold transition disabled:opacity-50 md:flex-none';
   return (
     <section data-tour-step="orden-resumen" className={s.card} aria-label="Resumen de la orden">
-      <button type="button" data-tour-step="orden-volver" onClick={onBack} className={s.back}>
-        ← Volver a la cola
-      </button>
-
-      <div className="mt-3 flex flex-wrap items-start justify-between gap-3">
-        <div>
-          <p className={s.code}>{orderLabel(order)}</p>
-          <h2 className={s.title}>{productName ?? 'Orden sin producto'}</h2>
-          {meta && <p className={s.meta}>{meta}</p>}
-        </div>
-        <span className={`rounded-full px-4 py-2 text-sm font-bold ${summary.stopped ? s.stopped : s.running}`}>
+      <div className="flex flex-wrap items-center gap-x-2">
+        <button type="button" data-tour-step="orden-volver" onClick={onBack} className={s.back}>
+          ← Volver a la cola
+        </button>
+        <p className={s.code}>{meta}</p>
+        <span className={`ml-auto rounded-full px-3 py-1.5 text-sm font-bold ${summary.stopped ? s.stopped : s.running}`}>
           {statusLabel(summary, stoppedMinutes)}
         </span>
       </div>
 
-      <div className={s.track} role="progressbar" aria-valuemin={0} aria-valuemax={100} aria-valuenow={summary.pct}>
-        <div className={s.bar} style={{ width: `${summary.pct}%` }} />
-      </div>
-      <p className={`mt-2 text-lg font-semibold ${s.big}`}>
-        {uds(summary.produced)} de {uds(summary.planned)} · {summary.pct} %
-      </p>
-
-      <div data-tour-step="orden-cifras" className="mt-4 grid grid-cols-2 gap-3 sm:grid-cols-4">
-        <div className={s.stat}>
-          <p className={s.label}>Faltan</p>
-          <p className={`text-lg font-semibold ${s.big}`}>{uds(summary.remaining)}</p>
-        </div>
-        <div className={s.stat}>
-          <p className={s.label}>Defectos</p>
-          <p className={`text-lg font-semibold ${s.big}`}>
-            {uds(summary.defects)} <span className="text-sm font-normal opacity-70">({formatPercent(summary.defectRate)})</span>
+      <div className="mt-1 flex flex-col gap-4 md:flex-row md:items-center">
+        <div className="min-w-0 flex-1">
+          <h2 className={s.title}>{productName ?? 'Orden sin producto'}</h2>
+          <div className={s.track} role="progressbar" aria-valuemin={0} aria-valuemax={100} aria-valuenow={summary.pct}>
+            <div className={s.bar} style={{ width: `${summary.pct}%` }} />
+          </div>
+          <p data-tour-step="orden-cifras" className={`mt-2 text-base ${s.dim}`}>
+            <span className={`font-semibold ${s.big}`}>
+              {uds(summary.produced)} de {uds(summary.planned)} · {summary.pct} %
+            </span>
+            {` · faltan ${uds(summary.remaining)} · ${uds(summary.defects)} con defecto (${formatPercent(summary.defectRate)})`}
           </p>
         </div>
-        <div className={s.stat}>
-          <p className={s.label}>Paradas</p>
-          <p className={`text-lg font-semibold ${s.big}`}>{summary.stopsCount}</p>
+        <div className="flex gap-3">
+          <button type="button" data-tour-step="orden-incidencia" onClick={onIncidencia} className={`${boton} ${s.incidencia}`}>
+            Incidencia
+          </button>
+          <button
+            type="button"
+            data-tour-step="orden-pausa"
+            disabled={busy}
+            onClick={summary.stopped ? onResume : onPause}
+            className={`${boton} ${summary.stopped ? s.resume : s.pause}`}
+          >
+            {summary.stopped ? 'Reanudar' : 'Pausar'}
+          </button>
         </div>
-        <div className={s.stat}>
-          <p className={s.label}>Tiempo parado</p>
-          <p className={`text-lg font-semibold ${s.big}`}>{formatMinutes(summary.stopMinutes)}</p>
-        </div>
-      </div>
-
-      <button
-        type="button"
-        data-tour-step="orden-pausa"
-        disabled={busy}
-        onClick={summary.stopped ? onResume : onPause}
-        className={`mt-5 w-full rounded-xl px-6 py-5 text-lg font-bold shadow-sm transition disabled:opacity-50 ${summary.stopped ? s.resume : s.pause}`}
-      >
-        {summary.stopped ? 'Reanudar producción' : 'Pausar producción'}
-      </button>
-
-      <div data-tour-step="orden-ultimos">
-      <h3 className={s.listTitle}>Últimos bloques</h3>
-      {summary.recent.length === 0 ? (
-        <p className={s.empty}>Todavía no has registrado ningún bloque en esta orden.</p>
-      ) : (
-        <ul>
-          {summary.recent.map((log) => (
-            <li key={log.id} className={s.row}>
-              {describeBlock(log)}
-            </li>
-          ))}
-        </ul>
-      )}
       </div>
     </section>
   );

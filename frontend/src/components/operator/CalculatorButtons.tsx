@@ -110,12 +110,12 @@ export function CalculatorButtons({ variant, workstationId, onAdd }: Props) {
   );
 
   return (
-    <div data-tour-step="orden-calculadoras" className="space-y-3">
+    <div data-tour-step="orden-calculadoras" className={list.length > 0 ? 'w-full space-y-3' : undefined}>
       <div className="flex flex-wrap items-center gap-2">
+        {list.length > 0 && (
         <label className={`flex items-center gap-2 ${s.label}`}>
           Calculadora
           <select value={chosen} onChange={(e) => choose(e.target.value)} className={s.select}>
-            {list.length === 0 && <option value="">Sin calculadoras en este puesto</option>}
             {list.map((c) => (
               <option key={c.id} value={c.id}>
                 {calculatorLabel(c)}
@@ -123,15 +123,18 @@ export function CalculatorButtons({ variant, workstationId, onAdd }: Props) {
             ))}
           </select>
         </label>
-        <button type="button" onClick={() => setCreating(true)} className={s.link}>
-          Nueva calculadora
+        )}
+        <button type="button" onClick={() => setCreating(true)} className={list.length > 0 ? s.link : `-ml-2 ${s.link}`}>
+          {list.length > 0 ? 'Nueva calculadora' : 'Contar por palets o paquetes'}
         </button>
       </div>
+      {list.length > 0 && (
       <div className="grid grid-cols-3 gap-3">
         {button('+1 palet', totals?.perPallet, true)}
         {button('+1 fila', totals?.perRow)}
         {button('+1 paquete', totals?.perPack)}
       </div>
+      )}
       {creating && (
         <NewCalculator
           variant={variant}
