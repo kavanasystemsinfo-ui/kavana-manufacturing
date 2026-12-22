@@ -4,8 +4,6 @@ import type { TourStep } from '../components/Tour.js';
 export type PantallaOperario = 'cola' | 'orden' | 'turno';
 
 interface OpcionesTourOperario {
-  /** El diseño Moderno enseña la tarjeta «Mi turno hoy»; el Clásico no. */
-  moderno: boolean;
   /** Hay alguna orden en la cola: sin ellas no se ofrece ver cómo se trabaja una. */
   hayOrdenes: boolean;
   irACola: () => void;
@@ -83,7 +81,7 @@ export function toursOperario(o: OpcionesTourOperario): Record<PantallaOperario,
       id: 'orden-cifras',
       anchor: 'orden-cifras',
       title: 'Cuánto falta y qué ha fallado',
-      content: 'Las piezas que faltan, los defectos, cuántas paradas ha habido y cuánto tiempo has estado parado.',
+      content: 'Las piezas hechas, las que faltan para terminar la orden y las que han salido con defecto.',
     },
     {
       id: 'orden-pausa',
@@ -95,19 +93,9 @@ export function toursOperario(o: OpcionesTourOperario): Record<PantallaOperario,
     {
       id: 'orden-ultimos',
       anchor: 'orden-ultimos',
-      title: 'Últimos bloques',
-      content: 'Lo que ya has registrado en esta orden, para comprobar de un vistazo que está todo.',
+      title: 'Últimos partes de tu puesto',
+      content: 'Lo último que se ha apuntado en tu puesto para esta orden, y sus paradas. Lo de los demás puestos de la línea no sale aquí.',
     },
-    ...(o.moderno
-      ? [
-          {
-            id: 'orden-mi-turno',
-            anchor: 'orden-mi-turno',
-            title: 'Mi turno hoy',
-            content: 'Tus horas netas, las piezas buenas, los defectos y las paradas de hoy, y tu eficiencia personal.',
-          },
-        ]
-      : []),
     {
       id: 'orden-formulario',
       anchor: 'orden-formulario',
@@ -120,14 +108,14 @@ export function toursOperario(o: OpcionesTourOperario): Record<PantallaOperario,
       anchor: 'orden-horas',
       title: 'Las horas',
       content:
-        'Desde viene rellenada con el fin del bloque anterior. Si dejas Hasta vacío, cuenta como ahora. «Poner la hora (redondeada)» sube al siguiente múltiplo de 5 minutos.',
+        'Vienen puestas: desde el fin del último parte de tu puesto hasta ahora. Si no es así, pulsa «Cambiar».',
     },
     {
       id: 'orden-calculadoras',
       anchor: 'orden-calculadoras',
       title: 'Contar por palets, filas o paquetes',
       content:
-        'Elige la calculadora de tu puesto y pulsa +1 palet, +1 fila o +1 paquete: suma sus piezas a la producción buena. «Nueva calculadora» crea una para tu puesto.',
+        'Crea aquí la calculadora de tu puesto con las piezas que lleva cada paquete, fila y palet. Después, cada toque en +1 palet, +1 fila o +1 paquete suma sus piezas.',
     },
     {
       id: 'orden-cantidades',

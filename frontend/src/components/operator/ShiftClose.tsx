@@ -95,7 +95,11 @@ export function ShiftClose({ variant, operatorName, workstationName, dateLabel, 
           <p className={`mt-4 ${s.muted}`}>Hoy no has registrado ningún bloque todavía.</p>
         ) : (
           <>
-            <div data-tour-step="turno-cifras" className="mt-4 grid grid-cols-2 gap-3 sm:grid-cols-4">
+            <div data-tour-step="turno-cifras" className="mt-4 grid grid-cols-2 gap-3 sm:grid-cols-5">
+              <div className={s.stat}>
+                <p className={s.label}>Horas apuntadas</p>
+                <p className={`text-xl font-semibold ${s.big}`}>{formatMinutes(summary.kpi.horasNetas * 60)}</p>
+              </div>
               <div className={s.stat}>
                 <p className={s.label}>Piezas buenas</p>
                 <p className={`text-xl font-semibold ${s.big}`}>{formatThousands(summary.kpi.buenas)}</p>

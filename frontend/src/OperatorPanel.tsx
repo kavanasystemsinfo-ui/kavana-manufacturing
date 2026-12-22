@@ -38,8 +38,6 @@ import {
 } from './store/selectors.js';
 import { FailedEventsModal } from './components/operator/FailedEventsModal.js';
 import { IncidenciaModal } from './components/operator/IncidenciaModal.js'; // Note: we need to check the correct path
-import { ShiftKpiCard } from './components/operator/ShiftKpiCard.js';
-import { useMyShiftKPI } from './hooks/useMyShiftKPI.js';
 import { ThemeToggle } from './components/ThemeToggle.js';
 import { useTour } from './components/Tour.js';
 import { TourButton } from './components/TourButton.js';
@@ -52,6 +50,7 @@ import { AiAdvisorFab } from './components/AiAdvisorFab.js';
 import { PauseModal } from './components/operator/PauseModal.js';
 import { OrderQueue } from './components/operator/OrderQueue.js';
 import { OrderSummary } from './components/operator/OrderSummary.js';
+import { StationLogs } from './components/operator/StationLogs.js';
 import { QuickBlockForm } from './components/operator/QuickBlockForm.js';
 import { suggestBlockStart } from './utils/quick-block.js';
 import { ShiftClose } from './components/operator/ShiftClose.js';
@@ -153,12 +152,12 @@ export function OperatorPanel() {
   // mensaje tiene que decírselo a quien pueda arreglarlo.
   const emptyState = ordersEmptyState(orderSearch, assignedWorkstationName);
   const selectedOrder = useHmiStore((s) => s.selectedOrder);
-  const { logs: orderLogs } = useOrderLogs(orderId ?? null);
+  const { logs: orderLogs } = useOrderLogs(orderId ?? null, workstationId ?? null);
   const summary = summarizeOrder((activeOrder ?? selectedOrder ?? {}) as SummaryOrder, orderLogs);
 
-  const { kpi: shiftKpi, isLoading: isShiftKpiLoading, error: shiftKpiError, refresh: refreshShiftKpi } = useMyShiftKPI();
-
   const [isEditingFields, setIsEditingFields] = useState(false);
+  // La tarjeta de campos propios solo se pinta si hay algo que enseñar: vacía dejaba un hueco (T-203).
+  const tieneCampos = customFields.length > 0 || Object.keys(activeOrderCustomFields ?? {}).length > 0;
   const {
     isPauseModalOpen,
     setIsPauseModalOpen,
@@ -177,7 +176,6 @@ export function OperatorPanel() {
   // Tour guiado: uno por pantalla (cola, orden y cierre de turno), encadenados.
   const pantallaTour: PantallaOperario = showShift ? 'turno' : orderId ? 'orden' : 'cola';
   const tours = toursOperario({
-    moderno: true,
     hayOrdenes: filteredOrders.length > 0,
     irACola: () => {
       setShowShift(false);
@@ -272,45 +270,38 @@ export function OperatorPanel() {
 
   return (
     <>
-      <main className="min-h-screen bg-kavana-dark text-slate-100 p-4 md:p-8">
-        <section className="mx-auto w-[90%] rounded-[2rem] border-2 border-kavana-orange bg-kavana-panel/90 p-4 md:p-8">
-          <header className="mb-8 flex flex-col gap-5 border-b border-kavana-orange/30 pb-6 md:flex-row md:items-center md:justify-between">
-            <div className="flex items-center gap-4">
+      <main className="min-h-screen bg-kavana-dark text-slate-100 p-2">
+        <section className="mx-auto w-full max-w-7xl rounded-[2rem] border-2 border-kavana-orange bg-kavana-panel/90 p-3 md:p-4">
+          <header className="mb-2 flex flex-wrap items-center justify-between gap-2 border-b border-kavana-orange/30 pb-2">
+            <div className="flex items-center gap-3">
               <img
                 src={logo}
                 alt="Logo Kavana"
-                className="h-16 w-16 rounded-2xl bg-kavana-surface object-cover p-2 ring-1 ring-kavana-orange/40"
+                className="h-10 w-10 rounded-xl bg-kavana-surface object-cover p-1 ring-1 ring-kavana-orange/40"
               />
               <div>
-                <p className="text-sm font-bold uppercase tracking-[0.32em] text-kavana-orange-light">Manufacturing</p>
-                <h1 data-tour-step="header-title" className="mt-2 text-3xl font-black tracking-tight text-white md:text-5xl">Panel de Operario</h1>
+                <p className="text-xs font-bold uppercase tracking-[0.24em] text-kavana-orange-light">Manufacturing</p>
+                <h1 data-tour-step="header-title" className="text-xl font-black tracking-tight text-white">Panel de Operario</h1>
               </div>
             </div>
 
-            <div data-tour-step="orden-conexion" className="flex flex-wrap gap-3">
+            <div data-tour-step="orden-conexion" className="flex flex-wrap items-center gap-2">
               <span className={onlineBadgeClass(isOnline)}>
                 {isOnline ? 'Online' : 'Offline'}
               </span>
-              <span className="rounded-full bg-kavana-surface px-4 py-3 text-sm font-bold text-slate-100 ring-1 ring-kavana-steel/40">
+              <span className="rounded-full bg-kavana-surface px-3 py-2 text-sm font-bold text-slate-100 ring-1 ring-kavana-steel/40">
                 Por enviar: {pendingCount}
               </span>
               <button
                 onClick={() => setIsFailedLogsModalOpen(true)}
-                className={`rounded-full px-4 py-3 text-sm font-bold ring-1 transition ${failedCount > 0
+                className={`rounded-full px-3 py-2 text-sm font-bold ring-1 transition ${failedCount > 0
                   ? 'bg-rose-500/20 text-rose-300 ring-rose-500/40 hover:bg-rose-500/30'
                   : 'bg-kavana-surface text-slate-100 ring-kavana-steel/40 hover:bg-kavana-steel/20'
                 }`}
               >
                 Con error: {failedCount}
               </button>
-              <button
-                data-tour-step="orden-incidencia"
-                onClick={() => setIsIncidenciaModalOpen(true)}
-                className="rounded-full bg-kavana-surface px-4 py-3 text-sm font-bold text-kavana-orange ring-1 ring-kavana-orange/40 transition hover:bg-kavana-orange hover:text-white"
-              >
-                ⚠ Incidencia
-              </button>
-              <TourButton onClick={() => startTour(pantallaTour)} />
+              <TourButton compacto onClick={() => startTour(pantallaTour)} />
               <HelpModal {...OPERATOR_HELP} dataTourStep="header-help" />
               <ThemeToggle dataTourStep="header-theme" />
               <LogoutButton />
@@ -328,10 +319,39 @@ export function OperatorPanel() {
             onBack={() => useHmiStore.getState().leaveOrder()}
             onPause={() => setIsPauseModalOpen(true)}
             onResume={() => void handleResume()}
+            onIncidencia={() => setIsIncidenciaModalOpen(true)}
           />
 
-          <section className="grid gap-6 lg:grid-cols-[1.1fr_0.9fr]">
-            <div className="rounded-2xl border-2 border-kavana-orange/40 bg-kavana-dark/70 p-5 shadow-inner flex flex-col justify-between">
+          <section className="grid items-start gap-4 md:grid-cols-[1.2fr_1fr]">
+            <div className="flex flex-col gap-4">
+              {errorMsg && (
+                <div className="rounded-xl border border-red-500/40 bg-red-500/10 p-4 text-sm text-red-300">
+                  {errorMsg}
+                </div>
+              )}
+              <QuickBlockForm
+                variant="kavana"
+                startTime={startTime}
+                endTime={endTime}
+                producedQuantity={producedQuantity}
+                defectQuantity={defectQuantity}
+                observations={observations}
+                suggestedStart={suggestBlockStart(orderLogs)}
+                workstationId={workstationId ?? null}
+                busy={isMutating || isSyncing}
+                onStartTime={setStartTime}
+                onEndTime={setEndTime}
+                onProduced={setProducedQuantity}
+                onDefects={setDefectQuantity}
+                onObservations={setObservations}
+                onSubmit={handleRegisterBlock}
+                onRepeat={lastBlock ? repeatLastBlock : null}
+                />
+            </div>
+            <div className="flex flex-col gap-4">
+              <StationLogs variant="kavana" summary={summary} />
+              {tieneCampos && (
+              <div className="rounded-2xl border-2 border-kavana-orange/40 bg-kavana-dark/70 p-5 shadow-inner">
               <div>
                 {activeOrderCustomFields && Object.keys(activeOrderCustomFields).length > 0 && (
                   <div className="mt-4 rounded-xl border border-kavana-steel/20 bg-kavana-surface/50 p-4">
@@ -390,38 +410,8 @@ export function OperatorPanel() {
                   saving={isSavingCustomFields}
                 />
               )}
-            </div>
-            {/* Right Column - Registration Form */}
-            <div className="flex flex-col gap-6">
-              <ShiftKpiCard
-                kpi={shiftKpi}
-                isLoading={isShiftKpiLoading}
-                error={shiftKpiError}
-                onRetry={() => void refreshShiftKpi()}
-              />
-              {errorMsg && (
-                <div className="rounded-xl border border-red-500/40 bg-red-500/10 p-4 text-sm text-red-300">
-                  {errorMsg}
-                </div>
+              </div>
               )}
-              <QuickBlockForm
-                variant="kavana"
-                startTime={startTime}
-                endTime={endTime}
-                producedQuantity={producedQuantity}
-                defectQuantity={defectQuantity}
-                observations={observations}
-                suggestedStart={suggestBlockStart(orderLogs)}
-                workstationId={workstationId ?? null}
-                busy={isMutating || isSyncing}
-                onStartTime={setStartTime}
-                onEndTime={setEndTime}
-                onProduced={setProducedQuantity}
-                onDefects={setDefectQuantity}
-                onObservations={setObservations}
-                onSubmit={handleRegisterBlock}
-                onRepeat={lastBlock ? repeatLastBlock : null}
-                />
             </div>
           </section>
 
@@ -460,6 +450,6 @@ export function OperatorPanel() {
 
 const onlineBadgeClass = (isOnline: boolean) => (
   isOnline
-    ? 'rounded-full bg-emerald-500/20 px-4 py-3 text-sm font-black text-emerald-200 ring-1 ring-emerald-400/40'
-    : 'rounded-full bg-kavana-orange/20 px-4 py-3 text-sm font-black text-kavana-orange ring-1 ring-kavana-orange/40'
+    ? 'rounded-full bg-emerald-500/20 px-3 py-2 text-sm font-black text-emerald-200 ring-1 ring-emerald-400/40'
+    : 'rounded-full bg-kavana-orange/20 px-3 py-2 text-sm font-black text-kavana-orange ring-1 ring-kavana-orange/40'
 );

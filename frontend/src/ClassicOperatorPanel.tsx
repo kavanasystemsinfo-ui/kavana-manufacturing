@@ -15,6 +15,7 @@ import { IncidenciaModal } from './components/operator/IncidenciaModal.js';
 import { PauseModal } from './components/operator/PauseModal.js';
 import { OrderQueue } from './components/operator/OrderQueue.js';
 import { OrderSummary } from './components/operator/OrderSummary.js';
+import { StationLogs } from './components/operator/StationLogs.js';
 import { QuickBlockForm } from './components/operator/QuickBlockForm.js';
 import { suggestBlockStart } from './utils/quick-block.js';
 import { ShiftClose } from './components/operator/ShiftClose.js';
@@ -59,7 +60,7 @@ export function ClassicOperatorPanel() {
   const [isIncidenciaModalOpen, setIsIncidenciaModalOpen] = useState(false);
 
   const selectedOrder = useHmiStore((s) => s.selectedOrder);
-  const { logs: orderLogs } = useOrderLogs(orderId ?? null);
+  const { logs: orderLogs } = useOrderLogs(orderId ?? null, workstationId ?? null);
   const summary = summarizeOrder(activeOrder ?? selectedOrder ?? { quantity: 0 }, orderLogs);
 
   const emptyState = ordersEmptyState(orderSearch, assignedWorkstationName);
@@ -80,7 +81,6 @@ export function ClassicOperatorPanel() {
   // Tour guiado: uno por pantalla (cola, orden y cierre de turno), encadenados.
   const pantallaTour: PantallaOperario = showShift ? 'turno' : orderId ? 'orden' : 'cola';
   const tours = toursOperario({
-    moderno: false,
     hayOrdenes: filteredOrders.length > 0,
     irACola: () => {
       setShowShift(false);
@@ -203,13 +203,6 @@ export function ClassicOperatorPanel() {
               >
                 Con error: {failedCount}
               </button>
-              <button
-                data-tour-step="orden-incidencia"
-                onClick={handleOpenIncidenciaModal}
-                className="px-4 py-2 text-sm font-medium text-gray-400 bg-kavana-surface/10 rounded hover:bg-kavana-surface/20"
-              >
-                ⚠ Incidencia
-              </button>
               <TourButton onClick={() => startTour(pantallaTour)} />
               <HelpModal {...OPERATOR_HELP} theme="classic" dataTourStep="header-help" />
               <ThemeToggle dataTourStep="header-theme" />
@@ -231,6 +224,7 @@ export function ClassicOperatorPanel() {
           onBack={() => useHmiStore.getState().leaveOrder()}
           onPause={() => setIsPauseModalOpen(true)}
           onResume={() => void handleResume()}
+          onIncidencia={handleOpenIncidenciaModal}
         />
 
         {activeOrderCustomFields && Object.keys(activeOrderCustomFields).length > 0 && (
@@ -253,7 +247,8 @@ export function ClassicOperatorPanel() {
           </div>
         )}
 
-        {/* Registro rápido */}
+        {/* Registro rápido y, al lado, lo último del puesto */}
+        <div className="grid items-start gap-4 md:grid-cols-[1.2fr_1fr]">
         <QuickBlockForm
           variant="classic"
           startTime={startTime}
@@ -271,6 +266,8 @@ export function ClassicOperatorPanel() {
           onObservations={setObservations}
           onSubmit={handleRegisterBlock}
           />
+        <StationLogs variant="classic" summary={summary} />
+        </div>
 
       {isFailedLogsModalOpen && (
         <FailedEventsModal

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { describeBlock, formatMinutes, humanizeReason, minutesSince, statusLabel, summarizeOrder, type SummaryLog } from './order-summary.js';
+import { describeBlock, formatMinutes, humanizeReason, logsDePuesto, minutesSince, statusLabel, summarizeOrder, type SummaryLog } from './order-summary.js';
 
 const log = (id: string, type: SummaryLog['type'], start: string, end: string, extra: Partial<SummaryLog> = {}): SummaryLog => ({
   id,
@@ -134,5 +134,37 @@ describe('statusLabel', () => {
   });
   it('sin parada dice Produciendo', () => {
     expect(statusLabel({ stopped: false, stopReason: null }, 0)).toBe('Produciendo');
+  });
+});
+
+describe('logsDePuesto (T-203)', () => {
+  // Línea 1 de la demo el 22-12: tres puestos apuntan en la misma orden.
+  const deLinea: SummaryLog[] = [
+    log('ext-1', 'parada', '2026-12-22T11:55:00Z', '2026-12-22T12:10:00Z', { workstation_id: 'EXT' }),
+    log('saz-1', 'parada', '2026-12-22T12:01:00Z', '2026-12-22T12:10:00Z', { workstation_id: 'SAZ' }),
+    log('pes-1', 'parada', '2026-12-22T12:01:00Z', '2026-12-22T12:10:00Z', { workstation_id: 'PES' }),
+    log('pes-2', 'produccion', '2026-12-22T12:10:00Z', '2026-12-22T13:00:00Z', { workstation_id: 'PES' }),
+    log('ext-2', 'parada', '2026-12-22T13:00:00Z', '2026-12-22T13:07:00Z', { workstation_id: 'EXT' }),
+  ];
+
+  it('las paradas, el estado y los últimos partes son solo los del puesto', () => {
+    const s = summarizeOrder({ quantity: 61000, produced_quantity: 19517 }, logsDePuesto(deLinea, 'PES'));
+    expect(s.stopsCount).toBe(1);
+    expect(s.stopMinutes).toBe(9);
+    expect(s.stopped).toBe(false); // la extrusora está parada; la envasadora, no
+    expect(s.recent.map((l) => l.id)).toEqual(['pes-2', 'pes-1']);
+    expect(s.produced).toBe(19517); // el avance sigue siendo el de la orden
+  });
+
+  it('sin puesto asignado se ven todos, y los partes sin puesto no se pierden', () => {
+    expect(logsDePuesto(deLinea, null)).toHaveLength(5);
+    expect(logsDePuesto([log('viejo', 'produccion', '2026-12-22T08:00:00Z', '2026-12-22T09:00:00Z')], 'PES')).toHaveLength(1);
+  });
+});
+
+describe('describeBlock con una parada que ya acabó (T-203)', () => {
+  it('enseña desde cuándo hasta cuándo', () => {
+    const texto = describeBlock(log('p', 'parada', '2026-12-22T12:01:00Z', '2026-12-22T12:10:00Z', { downtime_reason: 'falta_material' }));
+    expect(texto).toMatch(/^\d\d:01–\d\d:10 · Parada: Falta material$/);
   });
 });

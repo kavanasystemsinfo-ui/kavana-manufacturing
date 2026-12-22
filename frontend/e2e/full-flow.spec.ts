@@ -59,6 +59,9 @@ test.describe('Flujo completo: operario produce y supervisor lo ve', () => {
     await expect(page.getByRole('heading', { name: 'Panel de Operario' })).toBeVisible();
 
     // --- 3. Declara un bloque de producción ---
+    // Si el puesto ya tiene un parte hoy, las horas vienen puestas y plegadas.
+    const cambiarHoras = page.getByRole('button', { name: 'Cambiar horas' });
+    await cambiarHoras.click({ timeout: 3000 }).catch(() => undefined);
     const horas = page.locator('input[type="time"]');
     await horas.nth(0).fill('08:00');
     await horas.nth(1).fill('10:00');
