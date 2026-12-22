@@ -3,6 +3,7 @@
 //
 //   node preparar-planta-dos-lineas.cjs             -> catálogos y plantilla; no borra nada
 //   node preparar-planta-dos-lineas.cjs --calidad   -> solo el control de calidad (T-205, migración 048); no borra nada
+//   node preparar-planta-dos-lineas.cjs --nombres   -> solo los nombres de mezcladoras y sazonadores; no borra nada
 //   node preparar-planta-dos-lineas.cjs --mezclas   -> una mezcladora por línea (T-213): BORRA los partes simulados de MEZ-01 y
 //                                                      MEZ-02; después hay que lanzar el simulador con --todo
 //   node preparar-planta-dos-lineas.cjs --rehacer   -> además BORRA el histórico simulado anterior
@@ -25,6 +26,11 @@ const NUEVOS = [
   ['op20', 'Óscar', 'Benítez'], ['op21', 'Rosa', 'Marín'], ['op22', 'Hugo', 'Serrano'], ['op23', 'Patricia', 'Gil'],
   ['op24', 'Andrés', 'Tomás'], ['op25', 'Silvia', 'Roca'], ['op26', 'Joan', 'Peris'], ['op27', 'Carmen', 'Lozano'],
   ['op28', 'Marcos', 'Navarro'], ['op29', 'Elena', 'Cuenca'], ['op30', 'Vicent', 'Sanchis'],
+];
+
+const NOMBRES = [
+  ['MEZ-01', 'Mezcladora línea 1'], ['MEZ-02', 'Mezcladora línea 2'],
+  ['SAZ-01', 'Tambor sazonador + aplicador aceite'], ['SAZ-02', 'Tambor sazonador secundario'],
 ];
 
 /** Nadie entra con estos usuarios: la contraseña es aleatoria y no se guarda. */
@@ -80,18 +86,30 @@ async function altaOperarios(c) {
   return altas;
 }
 
+/** Cada mezcladora hace la masa entera de su línea: el nombre tiene que decirlo. Repetible. */
+async function ponerNombres(c) {
+  let cambiados = 0;
+  for (const [codigo, nombre] of NOMBRES) {
+    const r = await c.query(
+      'UPDATE workstations SET name = $3 WHERE tenant_id = $1 AND code = $2 AND name IS DISTINCT FROM $3', [TENANT, codigo, nombre]);
+    cambiados += r.rowCount;
+  }
+  return { nombresCambiados: cambiados };
+}
+
 /** Una mezcladora por línea: quita los partes simulados de antes, que se solaparían con los nuevos. Los de visitantes se quedan. */
 async function prepararMezclas(c) {
   await c.query('BEGIN');
   try {
     const operarios = await altaOperarios(c);
+    const nombres = await ponerNombres(c);
     const partes = await c.query(
       `DELETE FROM production_work_blocks b USING orders o, users u, workstations w
         WHERE b.tenant_id = $1 AND o.tenant_id = b.tenant_id AND o.id = b.order_id AND o.created_by = 'system'
           AND u.tenant_id = b.tenant_id AND u.id = b.operator_id AND NOT (u.username = ANY($2))
           AND w.tenant_id = b.tenant_id AND w.id = b.workstation_id AND w.code IN ('MEZ-01', 'MEZ-02')`, [TENANT, PUBLICOS]);
     await c.query('COMMIT');
-    return { operarios, partesDeMezclaBorrados: partes.rowCount };
+    return { operarios, partesDeMezclaBorrados: partes.rowCount, ...nombres };
   } catch (e) {
     await c.query('ROLLBACK');
     throw e;
@@ -137,7 +155,7 @@ async function prepararPlanta(c, { rehacer = false } = {}) {
     await c.query(
       `UPDATE users SET default_workstation_id = (SELECT id FROM workstations WHERE tenant_id = $1 AND code = 'PES-01')
         WHERE tenant_id = $1 AND username = '1094'`, [TENANT]);
-    Object.assign(hecho, await prepararCalidad(c));
+    Object.assign(hecho, await ponerNombres(c), await prepararCalidad(c));
     await c.query('COMMIT');
     return hecho;
   } catch (e) {
@@ -146,12 +164,13 @@ async function prepararPlanta(c, { rehacer = false } = {}) {
   }
 }
 
-module.exports = { prepararPlanta, prepararSoloCalidad, prepararMezclas };
+module.exports = { prepararPlanta, prepararSoloCalidad, prepararMezclas, ponerNombres };
 
 if (require.main === module) {
   const c = getClient();
   c.connect()
     .then(() => {
+      if (process.argv.includes('--nombres')) return ponerNombres(c);
       if (process.argv.includes('--mezclas')) return prepararMezclas(c);
       if (process.argv.includes('--calidad')) return prepararSoloCalidad(c);
       return prepararPlanta(c, { rehacer: process.argv.includes('--rehacer') });
