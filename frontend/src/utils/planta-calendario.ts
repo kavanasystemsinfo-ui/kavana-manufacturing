@@ -250,3 +250,16 @@ export function ventanaFabrilHoy(ahora: Date): { inicio: Date; fin: Date } {
     fin: instanteMadrid(fy, fm, fd, 22, 0),
   };
 }
+
+/** Fecha (AAAA-MM-DD) del día fabril en curso; la misma que usa el backend al agrupar. */
+export function jornadaFabril(ahora: Date): string {
+  const p = partesEnMadrid(ahora);
+  const hoy = isoDe(p.y, p.m, p.d);
+  return p.h >= 22 ? sumarDias(hoy, 1) : hoy;
+}
+
+/** Las últimas `dias` jornadas, de la más antigua a la que está en curso. */
+export function ultimasJornadas(dias: number, ahora: Date = new Date()): string[] {
+  const fin = jornadaFabril(ahora);
+  return Array.from({ length: dias }, (_, i) => sumarDias(fin, i - (dias - 1)));
+}

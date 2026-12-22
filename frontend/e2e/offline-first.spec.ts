@@ -112,6 +112,17 @@ test.describe('Offline-first: el HMI en planta sin red', () => {
     await expect(page.locator('body')).toContainText(/KAVANA|Seleccionar/);
   });
 
+  test('en la primera visita ya aguanta una recarga sin red', async ({ page, context }) => {
+    await page.goto('/');
+    await expect(page.getByRole('button', { name: 'Tengo cuenta propia' })).toBeVisible();
+    // `ready` llega con el trabajador ya instalado, y al instalarse guarda el armazón.
+    await page.evaluate(() => navigator.serviceWorker.ready.then(() => undefined));
+
+    await context.setOffline(true);
+    await page.reload();
+    await expect(page.getByRole('button', { name: 'Tengo cuenta propia' })).toBeVisible();
+  });
+
   test('el operario ve sus órdenes sin red aunque acabe de recargar', async ({ page }) => {
     await login(page, OPERARIO.usuario, OPERARIO.password);
     await expect(tarjetaOrden(page)).toBeVisible({ timeout: 20000 });

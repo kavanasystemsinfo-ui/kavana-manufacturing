@@ -205,8 +205,11 @@ WHERE tenant_id = $1::bigint AND id = $2::uuid
         const targetQuantity = Number(order.quantity);
         const currentProduced = Number(order.produced_quantity);
         const currentDefects = Number(order.defect_quantity);
-        const newProduced = currentProduced + Number(dto.produced_quantity ?? 0);
-        const newDefects = currentDefects + Number(dto.defect_quantity ?? 0);
+        // Un puesto intermedio de una línea registra su trabajo, pero no hace avanzar
+        // la orden ni se la lleva: la cuenta el puesto final.
+        const cuenta = await this.cuentaProduccion(client, tenantId, dto.workstation_id);
+        const newProduced = currentProduced + (cuenta ? Number(dto.produced_quantity ?? 0) : 0);
+        const newDefects = currentDefects + (cuenta ? Number(dto.defect_quantity ?? 0) : 0);
         
         // Si la orden cuenta piezas, la cantidad debe ser entera; en metros
         // (quantity_unit = 'm') se admiten decimales.
@@ -234,7 +237,7 @@ WHERE tenant_id = $1::bigint AND id = $2::uuid
         let newStatus = order.status;
         if (newProduced >= targetQuantity && order.status !== 'completed') {
           newStatus = 'completed';
-        } else if (order.status === 'pending' && newProduced > 0) {
+        } else if (order.status === 'pending' && Number(dto.produced_quantity ?? 0) > 0) {
           newStatus = 'in_progress';
         }
         
@@ -247,7 +250,7 @@ WHERE tenant_id = $1::bigint AND id = $2::uuid
                updated_at = NOW()
            WHERE tenant_id = $1::bigint AND id = $2::uuid
            RETURNING id, code, quantity, produced_quantity, defect_quantity, status, workstation_id, custom_fields, created_at, updated_at`,
-          [tenantId, dto.order_id, newStatus, dto.workstation_id, newProduced, newDefects],
+          [tenantId, dto.order_id, newStatus, cuenta ? dto.workstation_id : null, newProduced, newDefects],
         );
       } else {
         updateResult = await client.query(
@@ -271,6 +274,20 @@ WHERE tenant_id = $1::bigint AND id = $2::uuid
       const message = error instanceof Error ? error.message : String(error);
       throw new BadRequestException(`Sync operation failed: ${message}`);
     });
+  }
+
+  /** Sin puesto en el parte, o con uno que no existe, se cuenta como siempre. */
+  private async cuentaProduccion(
+    client: { query: (sql: string, params: unknown[]) => Promise<{ rows: { counts_output?: boolean }[] }> },
+    tenantId: string,
+    workstationId: string | null | undefined,
+  ): Promise<boolean> {
+    if (!workstationId) return true;
+    const { rows } = await client.query(
+      `SELECT counts_output FROM workstations WHERE tenant_id = $1::bigint AND id = $2::uuid`,
+      [tenantId, workstationId],
+    );
+    return rows[0]?.counts_output !== false;
   }
 
   /** Calculadoras de embalaje de un puesto; las ve cualquiera que trabaje en él. */

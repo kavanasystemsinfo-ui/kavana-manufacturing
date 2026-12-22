@@ -18,17 +18,19 @@ export interface DowntimeReason {
 
 const MOTIVO_SIN_REGISTRO = 'Sin motivo registrado';
 
+/** Mismo objetivo de OEE que enseña el panel (OBJETIVO_OEE en estado-planta.ts). */
+const OBJETIVO_OEE = 0.85;
+
 /**
- * Inicio del periodo: medianoche UTC de hoy menos (dias - 1) días. Los cortes
- * de la serie usan `AT TIME ZONE 'UTC'` en las queries, así que ambos lados
- * tienen que contar los días igual para que el primer punto no salga a medias.
+ * Día al que pertenece un parte: la jornada de planta va de 22:00 a 22:00 en hora
+ * de Madrid, así que la noche del domingo ya es lunes. Con el día UTC salía
+ * producción en domingo con la planta cerrada.
  */
-function inicioPeriodo(dias: number): string {
-  const inicio = new Date();
-  inicio.setUTCHours(0, 0, 0, 0);
-  inicio.setUTCDate(inicio.getUTCDate() - (dias - 1));
-  return inicio.toISOString();
-}
+const JORNADA = `((wb.start_time AT TIME ZONE 'Europe/Madrid') + interval '2 hours')::date`;
+
+/** Comienzo de la primera jornada del periodo; $1 es el número de días, hoy incluido. */
+const INICIO_PERIODO = `((((now() AT TIME ZONE 'Europe/Madrid') + interval '2 hours')::date - ($1::int - 1))::timestamp
+            - interval '2 hours') AT TIME ZONE 'Europe/Madrid'`;
 
 /**
  * Agregados diarios que alimentan el panel de supervisión: producción de los
@@ -37,23 +39,28 @@ function inicioPeriodo(dias: number): string {
  */
 @Injectable()
 export class AnalyticsService {
+  /**
+   * El objetivo es lo que los puestos finales deberían llevar hecho en el tiempo que
+   * han registrado (paradas incluidas) trabajando al OEE objetivo. Así el día en
+   * curso se compara con lo que toca a esta hora y no con la jornada entera.
+   */
   async getProductionDaily(dias: number): Promise<ProductionDailyPoint[]> {
     const result = await tenantQuery(
       postgresPool,
-      `SELECT to_char((wb.start_time AT TIME ZONE 'UTC')::date, 'YYYY-MM-DD') AS date,
-              COALESCE(SUM(wb.produced_quantity), 0) AS produced,
-              COALESCE(SUM(wb.defect_quantity), 0) AS defects,
+      `SELECT to_char(${JORNADA}, 'YYYY-MM-DD') AS date,
+              COALESCE(SUM(wb.produced_quantity) FILTER (WHERE wb.type = 'produccion'), 0) AS produced,
+              COALESCE(SUM(wb.defect_quantity) FILTER (WHERE wb.type = 'produccion'), 0) AS defects,
               COALESCE(SUM(mm.target_rate
-                           * EXTRACT(EPOCH FROM (wb.end_time - wb.start_time)) / 3600), 0) AS target
+                           * EXTRACT(EPOCH FROM (wb.end_time - wb.start_time)) / 3600), 0) * ${OBJETIVO_OEE} AS target
        FROM production_work_blocks wb
+       JOIN workstations w ON w.tenant_id = wb.tenant_id AND w.id = wb.workstation_id AND w.counts_output
        LEFT JOIN orders o ON o.tenant_id = wb.tenant_id AND o.id = wb.order_id
        LEFT JOIN manufacturing_models mm ON mm.tenant_id = o.tenant_id AND mm.id = o.model_id
        WHERE wb.tenant_id = get_current_tenant()
-         AND wb.type = 'produccion'
-         AND wb.start_time >= $1
+         AND wb.start_time >= ${INICIO_PERIODO}
        GROUP BY 1
        ORDER BY 1`,
-      [inicioPeriodo(dias)],
+      [dias],
     );
 
     return result.rows.map((row) => ({
@@ -73,11 +80,11 @@ export class AnalyticsService {
        FROM production_work_blocks wb
        WHERE wb.tenant_id = get_current_tenant()
          AND wb.type = 'parada'
-         AND wb.start_time >= $1
+         AND wb.start_time >= ${INICIO_PERIODO}
        GROUP BY 1
        ORDER BY hours DESC, reason ASC
        LIMIT 8`,
-      [inicioPeriodo(dias)],
+      [dias],
     );
 
     return result.rows.map((row) => ({
@@ -90,7 +97,7 @@ export class AnalyticsService {
   async getOeeDaily(dias: number): Promise<OeeDia[]> {
     const result = await tenantQuery(
       postgresPool,
-      `SELECT to_char((wb.start_time AT TIME ZONE 'UTC')::date, 'YYYY-MM-DD') AS date,
+      `SELECT to_char(${JORNADA}, 'YYYY-MM-DD') AS date,
               wb.type,
               COALESCE(SUM(EXTRACT(EPOCH FROM (wb.end_time - wb.start_time))), 0) AS seconds,
               COALESCE(SUM(wb.produced_quantity), 0) AS produced,
@@ -103,10 +110,10 @@ export class AnalyticsService {
        LEFT JOIN orders o ON o.tenant_id = wb.tenant_id AND o.id = wb.order_id
        LEFT JOIN manufacturing_models mm ON mm.tenant_id = o.tenant_id AND mm.id = o.model_id
        WHERE wb.tenant_id = get_current_tenant()
-         AND wb.start_time >= $1
+         AND wb.start_time >= ${INICIO_PERIODO}
        GROUP BY 1, wb.type
        ORDER BY 1`,
-      [inicioPeriodo(dias)],
+      [dias],
     );
 
     return this.acumularSerieOee(result.rows);

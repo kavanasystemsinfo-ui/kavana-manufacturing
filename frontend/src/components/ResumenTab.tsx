@@ -3,14 +3,14 @@ import { KpiCardsRow } from './KpiCardsRow.js';
 import { ProductionChart } from './ProductionChart.js';
 import { DowntimePareto } from './DowntimePareto.js';
 import { useSupervisorPanel } from '../hooks/useSupervisorPanel.js';
-import { rendimientoDelDia } from '../utils/resumen-kpi.js';
-import { ventanaFabrilHoy } from '../utils/planta-calendario.js';
+import { rendimientoDeJornada } from '../utils/resumen-kpi.js';
+import { jornadaFabril } from '../utils/planta-calendario.js';
 import { conteosDeOrdenes } from '../utils/resumen-conteos.js';
 import { estadoPlanta, contarIncidencias } from '../utils/estado-planta.js';
 import { usePlantOee } from '../hooks/usePlantOee.js';
 import { EstadoPlanta } from './EstadoPlanta.js';
 import { formatNumber } from '../utils/formatNumber.js';
-import { fetchOeeDaily, type OeeDia } from '../api/analytics.js';
+import { fetchOeeDaily, fetchProductionDaily, type OeeDia, type ProductionDailyPoint } from '../api/analytics.js';
 
 const COLOR_NIVEL = {
   verde: { texto: 'text-green-700', barra: 'bg-green-500' },
@@ -39,10 +39,18 @@ export function ResumenTab() {
   const pendingWo = conteos.pendientes;
   const cancelledWo = conteos.canceladas;
 
-  // Objetivo real frente a lo producido hoy, con los NUMERIC de pg ya
-  // convertidos a número (antes salían concatenados: "01827.00001328.0000...").
+  // Lo producido en la jornada frente a lo que tocaba a esta hora. Sale de la misma
+  // serie que la gráfica diaria, así que las dos tarjetas dicen lo mismo.
   const today = new Date();
-  const rendimiento = rendimientoDelDia(orders, today, ventanaFabrilHoy(today));
+  const [produccion, setProduccion] = useState<ProductionDailyPoint[]>([]);
+  useEffect(() => {
+    let cancelado = false;
+    fetchProductionDaily(1)
+      .then((puntos) => { if (!cancelado) setProduccion(puntos); })
+      .catch(() => { if (!cancelado) setProduccion([]); });
+    return () => { cancelado = true; };
+  }, []);
+  const rendimiento = rendimientoDeJornada(produccion, jornadaFabril(today));
   const plantOee = usePlantOee();
   const estado = estadoPlanta({
     oee: plantOee,
@@ -104,7 +112,7 @@ export function ResumenTab() {
               {/* Target vs Actual */}
               <div className="flex items-baseline gap-3">
                 <div className="flex-1">
-                  <p className="text-sm font-medium text-slate-700">Objetivo diario</p>
+                  <p className="text-sm font-medium text-slate-700">Objetivo a esta hora</p>
                   <p className="text-2xl font-bold text-slate-900">{formatNumber(rendimiento.objetivo)} unidades</p>
                 </div>
                 <div className="flex-1">

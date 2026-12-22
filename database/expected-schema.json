@@ -228,6 +228,7 @@
  },
  "workstations": {
   "code": "text",
+  "counts_output": "boolean",
   "created_at": "timestamp with time zone",
   "id": "uuid",
   "name": "text",

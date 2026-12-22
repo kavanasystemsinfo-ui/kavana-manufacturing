@@ -55,8 +55,7 @@ describe('AnalyticsService.getProductionDaily', () => {
     expect(sql).toContain("wb.type = 'produccion'");
     expect(sql).toContain('get_current_tenant()');
     expect(sql).toContain('GROUP BY');
-    expect(params).toHaveLength(1);
-    expect(Number.isNaN(Date.parse(String(params[0])))).toBe(false);
+    expect(params).toEqual([7]);
   });
 
   it('trata un valor ilegible como cero en vez de propagar NaN', async () => {

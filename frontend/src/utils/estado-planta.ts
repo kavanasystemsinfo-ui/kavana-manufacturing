@@ -8,7 +8,7 @@ export type NivelPlanta = 'verde' | 'ambar' | 'rojo' | 'sin_datos';
 export interface EntradaEstadoPlanta {
   /** OEE de planta de hoy (0..100) o null si hoy no hay partes. */
   oee: number | null;
-  /** % de cumplimiento del objetivo de producción de hoy o null si no hay objetivo. */
+  /** % de cumplimiento de lo que tocaba producir a esta hora o null si no hay objetivo. */
   cumplimiento: number | null;
   /** Incidencias abiertas que paran o ponen en riesgo la producción. */
   bloqueantes: number;
@@ -62,7 +62,7 @@ export function estadoPlanta({ oee, cumplimiento, bloqueantes }: EntradaEstadoPl
 
   const detalle: string[] = [];
   if (oee !== null) detalle.push(`OEE de planta ${Math.round(oee)} % (objetivo ${OBJETIVO_OEE} %)`);
-  if (cumplimiento !== null) detalle.push(`${cumplimiento} % del objetivo de producción de hoy`);
+  if (cumplimiento !== null) detalle.push(`${cumplimiento} % del objetivo a esta hora`);
   detalle.push(textoBloqueantes);
   return { nivel, titulo, detalle };
 }

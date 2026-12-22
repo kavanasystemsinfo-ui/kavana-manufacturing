@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import { fetchProductionDaily, type ProductionDailyPoint } from '../api/analytics.js';
+import { ultimasJornadas } from '../utils/planta-calendario.js';
 import { formatNumber } from '../utils/formatNumber.js';
 
 /**
@@ -12,17 +13,6 @@ import { formatNumber } from '../utils/formatNumber.js';
  */
 
 const DIAS = 30;
-
-/** Eje de días en la misma zona que agrupa el backend (UTC). */
-function ultimosDias(dias: number): string[] {
-  const fin = new Date();
-  fin.setUTCHours(0, 0, 0, 0);
-  const serie: string[] = [];
-  for (let i = dias - 1; i >= 0; i--) {
-    serie.push(new Date(fin.getTime() - i * 86_400_000).toISOString().slice(0, 10));
-  }
-  return serie;
-}
 
 /** Techo redondeado a una magnitud legible (43.965 -> 50.000). */
 function escalaBonita(max: number): number {
@@ -49,7 +39,7 @@ export function ProductionChart() {
   // saltan (si no, el eje se comprime y ayer aparece al lado de hace un mes).
   const serie = useMemo(() => {
     const porFecha = new Map(datos.map((p) => [p.date, p]));
-    return ultimosDias(DIAS).map(
+    return ultimasJornadas(DIAS).map(
       (date) => porFecha.get(date) ?? { date, produced: 0, defects: 0, target: 0 },
     );
   }, [datos]);
@@ -60,7 +50,8 @@ export function ProductionChart() {
   );
 
   const promedioSemanal = useMemo(() => {
-    const ultimaSemana = serie.slice(-7);
+    // Los días con la planta cerrada no cuentan: hundían la media.
+    const ultimaSemana = serie.slice(-7).filter((d) => d.produced > 0);
     if (ultimaSemana.length === 0) return 0;
     return ultimaSemana.reduce((acc, d) => acc + d.produced, 0) / ultimaSemana.length;
   }, [serie]);

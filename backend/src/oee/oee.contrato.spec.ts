@@ -96,7 +96,7 @@ describe('OEE: de dónde sale el objetivo de producción', () => {
           rowCount: 1,
         };
       }
-      if (sql.includes('SELECT mm.target_rate')) {
+      if (sql.includes('target_rate')) {
         return { rows: [{ target_rate: 250 }], rowCount: 1 };
       }
       if (sql.includes('COMMIT')) {
