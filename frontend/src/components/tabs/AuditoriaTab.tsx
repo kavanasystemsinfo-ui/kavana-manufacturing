@@ -35,7 +35,7 @@ export function AuditoriaTab({ isClassic }: Props) {
       if (rangeFrom) params.set('from', rangeFrom);
       if (rangeTo) params.set('to', rangeTo);
       const result = await callApiWithTimeout<{ entries: AuditEntry[]; total: number }>(
-        `/tenant/capabilities/audit?${params.toString()}`,
+        `/api/v1/tenant/capabilities/audit?${params.toString()}`,
       );
       setEntries(result?.entries ?? []);
       setTotal(result?.total ?? 0);

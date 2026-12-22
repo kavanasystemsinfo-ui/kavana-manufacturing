@@ -1,7 +1,7 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { useHmiStore } from './hmi-store.js';
+import { triggerSyncEngine, useHmiStore } from './hmi-store.js';
 import { localDb } from '../db/local-db.js';
-import { callApiWithTimeout } from '../api/client.js';
+import { ApiError, SesionCaducadaError, callApiWithTimeout } from '../api/client.js';
 
 // Mock dependencies
 vi.mock('../db/local-db.js', () => ({
@@ -9,7 +9,7 @@ vi.mock('../db/local-db.js', () => ({
     offlineBlocks: {
       add: vi.fn(),
       count: vi.fn().mockResolvedValue(0),
-      orderBy: vi.fn().mockReturnValue({ first: vi.fn().mockResolvedValue(undefined) }),
+      orderBy: vi.fn().mockReturnValue({ toArray: vi.fn().mockResolvedValue([]) }),
       delete: vi.fn(),
     },
     failedBlocks: {
@@ -30,7 +30,8 @@ vi.mock('../db/local-db.js', () => ({
   }
 }));
 
-vi.mock('../api/client.js', () => ({
+vi.mock('../api/client.js', async (original) => ({
+  ...(await original<typeof import('../api/client.js')>()),
   callApiWithTimeout: vi.fn(),
 }));
 
@@ -52,62 +53,76 @@ function bloqueOffline(id: string, start: string): Record<string, unknown> {
   };
 }
 
-/** Cola infinita controlada: devuelve los bloques en orden y luego undefined. */
+/** Cola en memoria: se vacía solo cuando el motor borra un bloque, como la de verdad. */
 function colaDeBloques(bloques: Record<string, unknown>[]) {
-  const copia = [...bloques];
-  const first = vi.fn().mockImplementation(() => Promise.resolve(copia.shift()));
-  vi.mocked(localDb.offlineBlocks.orderBy).mockReturnValue({ first } as never);
-  return first;
+  let cola = [...bloques];
+  vi.mocked(localDb.offlineBlocks.orderBy).mockReturnValue({ toArray: async () => [...cola] } as never);
+  vi.mocked(localDb.offlineBlocks.delete).mockImplementation((async (id: string) => {
+    cola = cola.filter((b) => b.id !== id);
+  }) as never);
+  return { ids: () => cola.map((b) => b.id) };
 }
 
-describe('Motor de sync: la cola no se detiene en el primer fallo', () => {
+describe('Motor de sync: qué pasa cuando un parte no entra', () => {
+  const b1 = bloqueOffline('b1', '2026-06-14T08:00:00.000Z');
+  const b2 = bloqueOffline('b2', '2026-06-14T09:00:00.000Z');
+  const b3 = bloqueOffline('b3', '2026-06-14T10:00:00.000Z');
+
   beforeEach(() => {
+    vi.useFakeTimers();
     vi.clearAllMocks();
+    vi.mocked(callApiWithTimeout).mockReset();
     useHmiStore.setState({ isOnline: true, isMutating: false, isSyncing: false, pendingCount: 0, failedCount: 0 });
   });
 
   afterEach(() => {
-    vi.restoreAllMocks();
+    vi.clearAllTimers();
+    vi.useRealTimers();
   });
 
-  it('un fallo transitorio (timeout/5xx) manda el bloque a fallos pero los siguientes se sincronizan', async () => {
-    const b1 = bloqueOffline('b1', '2026-06-14T08:00:00.000Z');
-    const b2 = bloqueOffline('b2', '2026-06-14T09:00:00.000Z');
-    const b3 = bloqueOffline('b3', '2026-06-14T10:00:00.000Z');
-    colaDeBloques([b1, b2, b3]);
+  it.each([
+    ['tiempo agotado', new Error('El servidor tarda en responder.')],
+    ['red caída', new TypeError('Failed to fetch')],
+    ['sesión caducada', new SesionCaducadaError()],
+  ])('%s: nada va a «Con error», la cola queda intacta y se reintenta sola', async (_n, fallo) => {
+    const cola = colaDeBloques([b1, b2]);
+    vi.mocked(callApiWithTimeout).mockRejectedValueOnce(fallo).mockResolvedValue({ synced: true } as never);
 
-    vi.mocked(callApiWithTimeout)
-      .mockRejectedValueOnce(new Error('El servidor tarda en responder. Inténtalo de nuevo en unos segundos.'))
-      .mockResolvedValueOnce({ synced: true } as never)
-      .mockResolvedValueOnce({ synced: true } as never);
-
-    const { triggerSyncEngine } = await import('./hmi-store.js');
     await triggerSyncEngine();
+    expect(localDb.failedBlocks.put).not.toHaveBeenCalled();
+    expect(cola.ids()).toEqual(['b1', 'b2']);
+    expect(callApiWithTimeout).toHaveBeenCalledTimes(1);
 
-    // b1 a fallos, b2 y b3 sincronizados y fuera de la cola
-    expect(localDb.failedBlocks.put).toHaveBeenCalledTimes(1);
-    expect(vi.mocked(localDb.failedBlocks.put).mock.calls[0][0].id).toBe('b1');
-    expect(callApiWithTimeout).toHaveBeenCalledTimes(3);
-    expect(localDb.offlineBlocks.delete).toHaveBeenCalledWith('b1');
-    expect(localDb.offlineBlocks.delete).toHaveBeenCalledWith('b2');
-    expect(localDb.offlineBlocks.delete).toHaveBeenCalledWith('b3');
+    await vi.advanceTimersByTimeAsync(5 * 60_000);
+    expect(cola.ids()).toEqual([]);
   });
 
-  it('un 400 de validación también aparta el bloque, pero la cola sigue con los demás', async () => {
-    const b1 = bloqueOffline('b1', '2026-06-14T08:00:00.000Z');
-    const b2 = bloqueOffline('b2', '2026-06-14T09:00:00.000Z');
-    colaDeBloques([b1, b2]);
-
+  it('un 500 deja ese parte en cola sin bloquear a los siguientes', async () => {
+    const cola = colaDeBloques([b1, b2, b3]);
     vi.mocked(callApiWithTimeout)
-      .mockRejectedValueOnce(new Error('HTTP 400: En esta orden se cuentan piezas enteras'))
-      .mockResolvedValueOnce({ synced: true } as never);
+      .mockRejectedValueOnce(new ApiError('HTTP 500', 500))
+      .mockResolvedValue({ synced: true } as never);
 
-    const { triggerSyncEngine } = await import('./hmi-store.js');
     await triggerSyncEngine();
+    expect(cola.ids()).toEqual(['b1']);
+    expect(localDb.failedBlocks.put).not.toHaveBeenCalled();
 
-    expect(localDb.failedBlocks.put).toHaveBeenCalledTimes(1);
+    await vi.advanceTimersByTimeAsync(5 * 60_000);
+    expect(cola.ids()).toEqual([]);
+  });
+
+  it('un 400 sí aparta el parte con su motivo, y la cola sigue', async () => {
+    const cola = colaDeBloques([b1, b2]);
+    vi.mocked(callApiWithTimeout)
+      .mockRejectedValueOnce(new ApiError('Esta orden está anulada: no admite partes.', 400))
+      .mockResolvedValue({ synced: true } as never);
+
+    await triggerSyncEngine();
+    expect(vi.mocked(localDb.failedBlocks.put).mock.calls[0][0]).toMatchObject({ id: 'b1', error: 'Esta orden está anulada: no admite partes.' });
+    expect(cola.ids()).toEqual([]);
+
+    await vi.advanceTimersByTimeAsync(10 * 60_000);
     expect(callApiWithTimeout).toHaveBeenCalledTimes(2);
-    expect(localDb.offlineBlocks.delete).toHaveBeenCalledWith('b2');
   });
 });
 

@@ -6,8 +6,8 @@ import type { KavanaRole } from './tenant-context.interface.js';
 
 const UUID = '3f1b0f9e-9d1a-4a2b-8c3d-5e6f7a8b9c0d';
 
-function makeReq(method: string, path = '/api/v1/orders'): Request {
-  return { method, originalUrl: path, url: path } as Request;
+function makeReq(method: string, path = '/api/v1/orders', body?: unknown): Request {
+  return { method, originalUrl: path, url: path, body } as Request;
 }
 
 function makeRes() {
@@ -74,7 +74,7 @@ describe('DemoReadOnlyMiddleware', () => {
   it('permite mover el ESTADO de una orden (PUT y PATCH)', () => {
     asDemoTenant();
     for (const m of ['PUT', 'PATCH']) {
-      const req = makeReq(m, `/api/v1/orders/${UUID}`);
+      const req = makeReq(m, `/api/v1/orders/${UUID}`, { status: 'in_progress' });
       const res = makeRes();
       middleware.use(req, res, next);
       expect(next).toHaveBeenCalled();
@@ -83,7 +83,7 @@ describe('DemoReadOnlyMiddleware', () => {
 
   it('permite mover el ESTADO de una incidencia (PUT)', () => {
     asDemoTenant();
-    const req = makeReq('PUT', `/api/v1/incidencias/${UUID}`);
+    const req = makeReq('PUT', `/api/v1/incidencias/${UUID}`, { status: 'resuelto' });
     const res = makeRes();
     middleware.use(req, res, next);
     expect(next).toHaveBeenCalled();
@@ -116,6 +116,61 @@ describe('DemoReadOnlyMiddleware', () => {
     middleware.use(req, res, next);
     expect(res.status).toHaveBeenCalledWith(403);
     expect(next).not.toHaveBeenCalled();
+  });
+
+  it('por la puerta del estado no se cuela ningún otro campo (T-201)', () => {
+    asDemoTenant();
+    for (const [ruta, body] of [
+      [`/api/v1/incidencias/${UUID}`, { status: 'resuelto', title: 'pintada' }],
+      [`/api/v1/incidencias/${UUID}`, { title: 'pintada' }],
+      [`/api/v1/orders/${UUID}`, { workstation_id: UUID }],
+      [`/api/v1/orders/${UUID}`, {}],
+      [`/api/v1/orders/${UUID}`, undefined],
+    ] as const) {
+      const res = makeRes();
+      middleware.use(makeReq('PUT', ruta, body), res, next);
+      expect(res.status).toHaveBeenCalledWith(403);
+    }
+    expect(next).not.toHaveBeenCalled();
+  });
+
+  it('bloquea crear en catálogos que ninguna limpieza borra (T-201)', () => {
+    asDemoTenant('tenant_admin');
+    for (const ruta of [
+      '/api/v1/workstations',
+      '/api/v1/manufacturing-models',
+      '/api/v1/materials',
+      '/api/v1/materials/bom',
+      '/api/v1/toolings',
+      `/api/v1/toolings/${UUID}/cycles`,
+      '/api/v1/production/calculators',
+      '/api/v1/quality/checks',
+      '/api/v1/costs/entries',
+    ]) {
+      const res = makeRes();
+      middleware.use(makeReq('POST', ruta), res, next);
+      expect(res.status, ruta).toHaveBeenCalledWith(403);
+    }
+    expect(next).not.toHaveBeenCalled();
+  });
+
+  it('deja crear lo que sí se limpia: órdenes, incidencias, fotos, usuarios y partes', () => {
+    asDemoTenant('tenant_admin');
+    for (const ruta of [
+      '/api/v1/orders',
+      '/api/v1/production/orders',
+      `/api/v1/production/orders/${UUID}/transition`,
+      '/api/v1/production/time-logs/sync',
+      '/api/v1/incidencias',
+      '/api/v1/incidencias/upload-session',
+      '/api/v1/users',
+      '/api/v1/orders/?x=1',
+    ]) {
+      const res = makeRes();
+      const nextFn = vi.fn();
+      middleware.use(makeReq('POST', ruta), res, nextFn);
+      expect(nextFn, ruta).toHaveBeenCalled();
+    }
   });
 
   it('permite GET y POST en el tenant demo (crear caduca a las 24h)', () => {

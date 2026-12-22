@@ -124,7 +124,10 @@ export class IncidenciasController {
   async create(@Body() body: unknown) {
     const parsed = createIncidenciaSchema.safeParse(body);
     if (!parsed.success) throw new BadRequestException(parsed.error.message);
-    return this.service.create(getTenantContext().tenantId, parsed.data);
+    // Quién la reporta lo dice la sesión, no el cuerpo. Además, el panel de
+    // administración mandaba un id a ceros y la limpieza de la demo no la borraba.
+    const { tenantId, userId } = getTenantContext();
+    return this.service.create(tenantId, { ...parsed.data, reported_by: userId });
   }
 
   // Cerrar o reclasificar una incidencia es de supervisor y administrador.

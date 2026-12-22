@@ -37,6 +37,10 @@ describe('AppModule — cableado del blindaje de la demo', () => {
     expect(rutas).toContain('incidencias');
   });
 
+  it('protege la configuración de la planta: módulos, campos y tipos de utillaje (T-201)', () => {
+    expect(rutasDe(DemoReadOnlyMiddleware)).toContain('tenant');
+  });
+
   it('no repite rutas en la lista', () => {
     const rutas = rutasDe(TenantContextMiddleware);
     expect(new Set(rutas).size).toBe(rutas.length);

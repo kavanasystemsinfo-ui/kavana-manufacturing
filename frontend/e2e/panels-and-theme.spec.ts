@@ -48,4 +48,19 @@ test.describe('Tema y rol de administración', () => {
     });
     await expect(page.getByRole('button', { name: 'Usuarios' })).toBeVisible();
   });
+
+  test('al volver a la raíz, el supervisor ve su panel y no el del operario', async ({ page }) => {
+    await login(page, '047', 'kavana');
+    await page.goto('/');
+    await expect(page.getByRole('heading', { name: /Panel (de Supervisión|Supervisor)/ })).toBeVisible({ timeout: 15000 });
+  });
+
+  test('la pestaña Auditoría carga el historial', async ({ page }) => {
+    await login(page, 'admin', 'admin123');
+    await page.getByRole('button', { name: 'Moderno', exact: true }).click();
+    await page.getByRole('tab', { name: /Configuración/ }).click();
+    await page.getByRole('tab', { name: 'Auditoría' }).click();
+    await expect(page.getByRole('heading', { name: 'Auditoría de configuración' })).toBeVisible();
+    await expect(page.getByText(/No hay cambios de configuración|de \d+ cambios/)).toBeVisible({ timeout: 15000 });
+  });
 });

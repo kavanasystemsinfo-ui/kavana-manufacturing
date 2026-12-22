@@ -1,36 +1,17 @@
+# Copia de la configuración real del servicio (comprobada el 2026-12-22, T-201).
+# Render NO lee este fichero: el servicio se creó a mano y se cambia en su panel.
+# Todo en plan gratuito. La versión anterior declaraba un Redis de pago, MongoDB y
+# un arranque que ya no existía: aplicarla habría roto la API y generado un cobro.
 services:
   - type: web
     name: kavana-manufacturing-api
     runtime: node
+    plan: free
+    region: frankfurt
     repo: https://github.com/kavanasystemsinfo-ui/kavana-manufacturing
     branch: main
-    rootDir: backend
-    buildCommand: npm ci && npm run build
-    startCommand: npm run start
+    buildCommand: npm install && npx tsc -p backend/tsconfig.build.json --skipLibCheck
+    startCommand: node backend/dist/main.js
     healthCheckPath: /api/v1/health
-    envVars:
-      - key: NODE_ENV
-        value: production
-      - key: PORT
-        value: "3000"
-      - key: CLERK_PUBLISHABLE_KEY
-        sync: false
-      - key: CLERK_SECRET_KEY
-        sync: false
-      - key: MONGODB_URI
-        sync: false
-      - key: OPENROUTER_API_KEY
-        sync: false
-      - key: OPENAI_API_KEY
-        sync: false
-      - key: REDIS_URL
-        fromService:
-          type: redis
-          name: kavana-redis
-          property: connectionString
-
-  - type: redis
-    name: kavana-redis
-    plan: starter
-    maxmemoryPolicy: allkeys-lru
-    ipAllowList: []
+    # Las variables de entorno (base de datos, firma de sesiones, claves) viven solo
+    # en el panel de Render.

@@ -1,6 +1,6 @@
 import { create } from 'zustand';
 import { localDb, type OfflineWorkBlock } from '../db/local-db.js';
-import { callApiWithTimeout } from '../api/client.js';
+import { ApiError, callApiWithTimeout } from '../api/client.js';
 import { fetchCapabilities, type TenantCapabilities } from '../api/admin.js';
 
 export type ProductionStatus = 'pending' | 'in_progress' | 'completed';
@@ -436,6 +436,38 @@ export const useHmiStore = create<HmiState>()((set, get) => ({
   },
 }));
 
+const REINTENTO_INICIAL_MS = 15_000;
+const REINTENTO_MAX_MS = 5 * 60_000;
+let esperaReintento = REINTENTO_INICIAL_MS;
+let temporizadorReintento: ReturnType<typeof setTimeout> | null = null;
+
+function cancelarReintento(): void {
+  if (temporizadorReintento) clearTimeout(temporizadorReintento);
+  temporizadorReintento = null;
+}
+
+function programarReintento(): void {
+  cancelarReintento();
+  temporizadorReintento = setTimeout(() => {
+    temporizadorReintento = null;
+    void triggerSyncEngine();
+  }, esperaReintento);
+  esperaReintento = Math.min(esperaReintento * 2, REINTENTO_MAX_MS);
+}
+
+/**
+ * Qué hacer cuando un parte no entra:
+ * - `rechazado`: el servidor lo ha leído y no lo acepta (4xx). Va a «Con error».
+ * - `saltar`: el servidor ha fallado con este parte (5xx). Se queda en cola y se
+ *   sigue con los demás, para que uno malo no bloquee a los buenos.
+ * - `parar`: no hay servidor o no hay sesión. Se queda en cola y se espera.
+ */
+function clasificarFallo(error: unknown): 'rechazado' | 'saltar' | 'parar' {
+  if (!(error instanceof ApiError)) return 'parar'; // red caída, tiempo agotado o sesión caducada
+  if (error.status === 408 || error.status === 429) return 'parar';
+  return error.status >= 500 ? 'saltar' : 'rechazado';
+}
+
 export async function triggerSyncEngine() {
   const state = useHmiStore.getState();
 
@@ -444,55 +476,43 @@ export async function triggerSyncEngine() {
   }
 
   useHmiStore.setState({ isSyncing: true });
+  cancelarReintento();
+  const aplazados = new Set<string>();
 
   try {
-    let oldestBlock = await localDb.offlineBlocks.orderBy('start_time').first();
-
-    while (oldestBlock) {
-      if (!oldestBlock) {
-        break;
-      }
+    for (;;) {
+      // Se relee en cada vuelta: el operario puede apuntar otro parte mientras tanto.
+      const cola = await localDb.offlineBlocks.orderBy('start_time').toArray();
+      const bloque = cola.find((b) => !aplazados.has(b.id));
+      if (!bloque) break;
 
       try {
         await callApiWithTimeout('/api/v1/production/time-logs/sync', {
           method: 'POST',
-          body: JSON.stringify(oldestBlock),
+          body: JSON.stringify(bloque),
         });
-
-        await localDb.offlineBlocks.delete(oldestBlock.id);
-        oldestBlock = await localDb.offlineBlocks.orderBy('start_time').first();
+        await localDb.offlineBlocks.delete(bloque.id);
+        esperaReintento = REINTENTO_INICIAL_MS;
       } catch (error) {
-        const failedBlock = oldestBlock!;
-
+        const fallo = clasificarFallo(error);
+        if (fallo !== 'rechazado') {
+          aplazados.add(bloque.id);
+          if (fallo === 'parar') break;
+          continue;
+        }
         await localDb.failedBlocks.put({
-          id: failedBlock.id,
-          tenant_id: failedBlock.tenant_id,
-          order_id: failedBlock.order_id,
-          workstation_id: failedBlock.workstation_id,
-          operator_id: failedBlock.operator_id,
-          type: failedBlock.type,
-          start_time: failedBlock.start_time,
-          end_time: failedBlock.end_time,
-          downtime_reason: failedBlock.downtime_reason,
-          produced_quantity: failedBlock.produced_quantity,
-          defect_quantity: failedBlock.defect_quantity,
-          observations: failedBlock.observations,
-          is_offline_event: failedBlock.is_offline_event,
-          client_device_id: failedBlock.client_device_id,
-          version: failedBlock.version ?? 1,
-          device_id: failedBlock.device_id ?? 'unknown',
+          ...bloque,
+          version: bloque.version ?? 1,
+          device_id: bloque.device_id ?? 'unknown',
           error: error instanceof Error ? error.message : String(error),
         });
-        await localDb.offlineBlocks.delete(failedBlock.id);
-        // La cola SIGUE con el siguiente bloque: un fallo (timeout, 5xx, cold
-        // start de Render o un 400) no puede dejar pendientes los partes
-        // correctos que vienen detrás.
-        oldestBlock = await localDb.offlineBlocks.orderBy('start_time').first();
+        await localDb.offlineBlocks.delete(bloque.id);
       }
     }
   } finally {
     useHmiStore.setState({ isSyncing: false });
     await loadQueueCounters();
+    if (aplazados.size > 0) programarReintento();
   }
 }
 
@@ -522,6 +542,7 @@ export async function reintentarFallidos(ids?: string[]): Promise<void> {
 if (typeof window !== 'undefined') {
   window.addEventListener('online', () => {
     useHmiStore.getState().setOnlineStatus(true);
+    esperaReintento = REINTENTO_INICIAL_MS;
     void triggerSyncEngine();
   });
 

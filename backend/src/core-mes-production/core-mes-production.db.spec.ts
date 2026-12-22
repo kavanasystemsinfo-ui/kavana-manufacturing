@@ -285,6 +285,38 @@ describe.skipIf(!HAS_DATABASE)('CoreMesProductionService contra base de datos re
       ).rejects.toThrow(/piezas enteras/);
     });
 
+    it('rechaza el parte de una orden anulada y no la resucita (T-201)', async () => {
+      const anulada = await createOrderRow({
+        tenantId: TENANT_A,
+        code: 'SPEC-A-ANULADA',
+        workstationId: ids.workstationA1,
+        quantity: 10,
+        status: 'cancelled',
+      });
+      const dto = workBlock({ order_id: anulada, produced_quantity: 10, defect_quantity: 0 });
+
+      await expect(
+        asTenant(TENANT_A, ids.operatorA1, 'operario', () => service().syncWorkBlock(dto)),
+      ).rejects.toThrow(/anulada/);
+
+      const fila = await orderRow(anulada);
+      expect(fila?.status).toBe('cancelled');
+      expect(Number(fila?.produced_quantity)).toBe(0);
+    });
+
+    it('rechaza un parte que termina en el futuro, con margen para relojes desajustados (T-201)', async () => {
+      const dentroDe = (min: number) => new Date(Date.now() + min * 60_000).toISOString();
+      const futuro = workBlock({ order_id: orderA, start_time: dentroDe(60), end_time: dentroDe(120) });
+      await expect(
+        asTenant(TENANT_A, ids.operatorA1, 'operario', () => service().syncWorkBlock(futuro)),
+      ).rejects.toThrow(/todavía no ha llegado/);
+
+      const relojAdelantado = workBlock({ order_id: orderA, start_time: dentroDe(-60), end_time: dentroDe(5) });
+      await expect(
+        asTenant(TENANT_A, ids.operatorA1, 'operario', () => service().syncWorkBlock(relojAdelantado)),
+      ).resolves.toMatchObject({ synced: true });
+    });
+
     it('acepta sobreproducción: la orden pasa a completed y el exceso queda registrado', async () => {
       const small = await createOrderRow({
         tenantId: TENANT_A,

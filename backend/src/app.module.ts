@@ -62,6 +62,7 @@ export class AppModule implements NestModule {
       'production',
       'toolings',
       'materials',
+      'tenant',
     );
   }
 }

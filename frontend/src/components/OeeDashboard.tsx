@@ -64,7 +64,7 @@ export function OeeDashboard() {
     try {
       setLoading(true);
       const result = await callApiWithTimeout<OeeByWorkstation[]>(
-        `/oee/workstations?startDate=${rangeStart}&endDate=${rangeEnd}`,
+        `/api/v1/oee/workstations?startDate=${rangeStart}&endDate=${rangeEnd}`,
       );
       setData(result ?? []);
     } catch (err) {
@@ -77,7 +77,7 @@ export function OeeDashboard() {
   async function loadSummary(wsId: string, rangeStart: string, rangeEnd: string) {
     try {
       const result = await callApiWithTimeout<OeeSummary>(
-        `/oee/workstation/${wsId}?startDate=${rangeStart}&endDate=${rangeEnd}`,
+        `/api/v1/oee/workstation/${wsId}?startDate=${rangeStart}&endDate=${rangeEnd}`,
       );
       setSummary(result);
     } catch (err) {

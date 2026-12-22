@@ -245,7 +245,7 @@ export class TenantCapabilitiesService {
     const totalResult = await tenantQueryFor(
       postgresPool,
       tenantId,
-      `SELECT COUNT(*)::int AS total FROM tenant_config_audit WHERE ${where}`,
+      `SELECT COUNT(*)::int AS total FROM tenant_config_audit a WHERE ${where}`,
       params,
     );
 
