@@ -172,4 +172,40 @@ test.describe('Offline-first: el HMI en planta sin red', () => {
       .poll(async () => producidoEnServidor(page), { timeout: 40000, intervals: [2000] })
       .toBe(antes + Number(PRODUCIDAS_SIN_RED));
   });
+
+  test('un control de calidad malo sin red dice qué hacer y avisa al volver la conexión', async ({ page }) => {
+    await login(page, OPERARIO.usuario, OPERARIO.password);
+    await tarjetaOrden(page).click();
+    // Con la tarjeta a la vista, el plan del puesto ya se ha guardado en el dispositivo.
+    const tarjeta = page.getByRole('region', { name: 'Control de calidad' });
+    await expect(tarjeta).toBeVisible({ timeout: 20000 });
+
+    await page.context().setOffline(true);
+    await page.reload();
+    await expect(page.getByRole('heading', { name: /Seleccionar Orden|Panel de Operario/ })).toBeVisible({ timeout: 25000 });
+    if (await page.getByRole('heading', { name: 'Seleccionar Orden' }).isVisible()) await tarjetaOrden(page).click();
+    await tarjeta.getByRole('button').click();
+
+    const control = page.getByRole('dialog', { name: 'Control de calidad' });
+    await expect(control.getByRole('button', { name: 'Guardar control' })).toBeDisabled();
+    for (const [i, peso] of ['36,3', '40,5', '41', '40', '40,2'].entries()) {
+      await control.getByLabel(`Peso de la bolsa ${i + 1} en gramos`).fill(peso);
+    }
+    await control.getByRole('group', { name: 'Sellado' }).getByRole('button', { name: 'Mal' }).click();
+    await control.getByRole('group', { name: 'Fecha y lote' }).getByRole('button', { name: 'Bien' }).click();
+    await control.getByRole('button', { name: 'Guardar control' }).click();
+    await expect(control.getByText('No conforme')).toBeVisible();
+    await expect(control.getByText(/cuando vuelva/)).toBeVisible();
+    await expect(control.getByRole('button', { name: 'Pausar la línea' })).toBeVisible();
+    await control.getByRole('button', { name: 'Entendido' }).click();
+    await expect(tarjeta.getByText('Repite el control')).toBeVisible();
+
+    await page.context().setOffline(false);
+    const token = await page.evaluate(() => localStorage.getItem('kavana_dev_token'));
+    const avisos = async () => {
+      const r = await page.request.get('/api/v1/incidencias', { headers: { Authorization: `Bearer ${token}` } });
+      return r.ok() ? ((await r.text()).match(/Control no conforme: peso, sellado/g) ?? []).length : -1;
+    };
+    await expect.poll(avisos, { timeout: 40000, intervals: [1000] }).toBe(1);
+  });
 });

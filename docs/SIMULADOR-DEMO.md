@@ -31,6 +31,8 @@ estimaciones, no datos de una fábrica real.
 - Una parada larga en una máquina para a las que van detrás.
 - 24 operarios en tres equipos de ocho que rotan de turno cada semana. Los sábados de refuerzo abre solo la línea 1.
 - Las incidencias salen de las averías largas, más una o dos de calidad por semana. Como mucho hay una bloqueante abierta.
+- Las envasadoras hacen un control de calidad al arrancar la orden, cada hora de marcha y a los 15 minutos si hay que
+  repetir: cinco pesos, sellado, fecha y lote. Los no conformes son los que ya cuentan las incidencias de peso y de fecha.
 
 El modelo empieza siempre el 2026-11-16 y da siempre lo mismo: solo cambia hasta dónde llega.
 `frontend/src/utils/planta-dos-lineas.spec.ts` comprueba estas reglas.
@@ -41,17 +43,18 @@ El modelo empieza siempre el 2026-11-16 y da siempre lo mismo: solo cambia hasta
 `simulate-daily-manufacturing.cjs` en `/root/.hermes/profiles/kavana/scripts/manufacturing-sim/`, junto a `db.cjs`,
 `planta-calendario.cjs` y `planta-dos-lineas.cjs`):
 
-1. Retira los partes y las órdenes sin partes que los visitantes crearon hace más de 24 horas.
+1. Retira los partes, los controles de calidad y las órdenes sin partes que los visitantes crearon hace más de 24 horas.
 2. Escribe los últimos 3 días. Cada fila tiene un identificador fijo, así que relanzarlo no duplica nada y
    repone las órdenes, partes e incidencias de la planta que un visitante haya cambiado o borrado.
 
 ## Montar la planta en una base
 
-Con la migración 047 aplicada:
+Con las migraciones 047 y 048 aplicadas:
 
 ```bash
 export PGHOST=... PGPASSWORD=... PGDATABASE=kavana_mes
 node scripts/preparar-planta-dos-lineas.cjs            # ritmos, plantilla y puestos; no borra nada
+node scripts/preparar-planta-dos-lineas.cjs --calidad  # solo enciende el control de calidad en una planta ya montada; no borra nada
 node scripts/preparar-planta-dos-lineas.cjs --rehacer  # además BORRA las órdenes del simulador y las pendientes viejas (sacar copia antes)
 node scripts/simulate-manufacturing-demo.cjs --todo    # carga desde el 2026-11-16
 node scripts/simulate-manufacturing-demo.cjs           # lo que lanza el cron

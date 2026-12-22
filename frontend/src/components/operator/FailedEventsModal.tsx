@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { localDb, type FailedOfflineWorkBlock } from '../../db/local-db.js';
+import { localDb, type FailedOfflineWorkBlock, type OfflineQualityCheck } from '../../db/local-db.js';
 import { reintentarFallidos } from '../../store/hmi-store.js';
 import { Modal } from '../ui/Modal.js';
 
@@ -17,34 +17,47 @@ const typeLabel: Record<string, string> = {
 export function FailedEventsModal({ isOpen, onClose, onClearAll }: FailedEventsModalProps) {
   const [failedBlocks, setFailedBlocks] = useState<FailedOfflineWorkBlock[]>([]);
 
+  const [failedChecks, setFailedChecks] = useState<OfflineQualityCheck[]>([]);
+  const total = failedBlocks.length + failedChecks.length;
+
   useEffect(() => {
     if (isOpen) {
+      localDb.offlineChecks.toArray().then((todos) => setFailedChecks(todos.filter((c) => c.error)));
       localDb.failedBlocks.toArray().then(setFailedBlocks);
     }
   }, [isOpen]);
 
+  const quitar = (id: string) => {
+    setFailedBlocks((prev) => prev.filter((block) => block.id !== id));
+    setFailedChecks((prev) => prev.filter((c) => c.id !== id));
+  };
+
   const handleClearAll = async () => {
     await localDb.failedBlocks.clear();
+    await localDb.offlineChecks.bulkDelete(failedChecks.map((c) => c.id));
     setFailedBlocks([]);
+    setFailedChecks([]);
     onClearAll();
     onClose();
   };
 
   const handleDeleteOne = async (id: string) => {
     await localDb.failedBlocks.delete(id);
-    setFailedBlocks((prev) => prev.filter((block) => block.id !== id));
+    await localDb.offlineChecks.delete(id);
+    quitar(id);
     onClearAll();
   };
 
   const handleRetryOne = async (id: string) => {
     await reintentarFallidos([id]);
-    setFailedBlocks((prev) => prev.filter((block) => block.id !== id));
+    quitar(id);
     onClearAll();
   };
 
   const handleRetryAll = async () => {
     await reintentarFallidos();
     setFailedBlocks([]);
+    setFailedChecks([]);
     onClearAll();
   };
 
@@ -58,6 +71,16 @@ export function FailedEventsModal({ isOpen, onClose, onClearAll }: FailedEventsM
 
   const listContent = (
     <div className="space-y-4">
+      {failedChecks.map((c) => (
+        <div key={c.id} className="rounded-2xl border border-rose-500/20 bg-kavana-surface p-5">
+          <p className="font-bold text-slate-200">Control de calidad · {new Date(c.checked_at).toLocaleString('es-ES')}</p>
+          <p className="mt-3 rounded-xl bg-rose-500/10 px-4 py-3 text-sm text-rose-300">{c.error}</p>
+          <div className="mt-3 flex gap-2">
+            <button type="button" onClick={() => void handleRetryOne(c.id)} className="rounded-xl bg-kavana-orange px-3 py-2 text-sm font-bold text-white hover:bg-kavana-orange-light">Reintentar</button>
+            <button type="button" onClick={() => void handleDeleteOne(c.id)} className="rounded-xl bg-kavana-dark px-3 py-2 text-sm font-bold text-slate-300 ring-1 ring-kavana-steel/30 hover:text-rose-300">Eliminar</button>
+          </div>
+        </div>
+      ))}
       {failedBlocks.map((block) => (
         <div
           key={block.id}
@@ -115,7 +138,7 @@ export function FailedEventsModal({ isOpen, onClose, onClearAll }: FailedEventsM
       >
         Cerrar
       </button>
-      {failedBlocks.length > 0 && (
+      {total > 0 && (
         <>
           <button
             type="button"
@@ -144,7 +167,7 @@ export function FailedEventsModal({ isOpen, onClose, onClearAll }: FailedEventsM
       maxWidthClass="max-w-3xl"
       footer={footer}
     >
-      {failedBlocks.length === 0 ? emptyState : listContent}
+      {total === 0 ? emptyState : listContent}
     </Modal>
   );
 }

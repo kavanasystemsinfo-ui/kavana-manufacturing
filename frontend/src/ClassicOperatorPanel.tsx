@@ -16,6 +16,8 @@ import { PauseModal } from './components/operator/PauseModal.js';
 import { OrderQueue } from './components/operator/OrderQueue.js';
 import { OrderSummary } from './components/operator/OrderSummary.js';
 import { StationLogs } from './components/operator/StationLogs.js';
+import { QualityCard } from './components/operator/QualityCard.js';
+import { useStationQuality } from './hooks/useStationQuality.js';
 import { QuickBlockForm } from './components/operator/QuickBlockForm.js';
 import { suggestBlockStart } from './utils/quick-block.js';
 import { ShiftClose } from './components/operator/ShiftClose.js';
@@ -61,6 +63,7 @@ export function ClassicOperatorPanel() {
 
   const selectedOrder = useHmiStore((s) => s.selectedOrder);
   const { logs: orderLogs } = useOrderLogs(orderId ?? null, workstationId ?? null);
+  const quality = useStationQuality(orderId ?? null, workstationId ?? null);
   const summary = summarizeOrder(activeOrder ?? selectedOrder ?? { quantity: 0 }, orderLogs);
 
   const emptyState = ordersEmptyState(orderSearch, assignedWorkstationName);
@@ -82,6 +85,7 @@ export function ClassicOperatorPanel() {
   const pantallaTour: PantallaOperario = showShift ? 'turno' : orderId ? 'orden' : 'cola';
   const tours = toursOperario({
     hayOrdenes: filteredOrders.length > 0,
+    hayCalidad: quality !== null,
     irACola: () => {
       setShowShift(false);
       useHmiStore.getState().leaveOrder();
@@ -266,7 +270,10 @@ export function ClassicOperatorPanel() {
           onObservations={setObservations}
           onSubmit={handleRegisterBlock}
           />
-        <StationLogs variant="classic" summary={summary} />
+        <div className="flex flex-col gap-4">
+          <QualityCard variant="classic" quality={quality} stopped={summary.stopped} onPause={() => setIsPauseModalOpen(true)} />
+          <StationLogs variant="classic" summary={summary} />
+        </div>
         </div>
 
       {isFailedLogsModalOpen && (

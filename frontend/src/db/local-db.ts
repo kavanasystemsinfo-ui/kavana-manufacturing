@@ -1,5 +1,6 @@
 import Dexie, { type Table } from 'dexie';
 import type { TenantCapabilities } from '../api/admin.js';
+import type { MedidasCalidad, ResultadoCalidad } from '../utils/quality-rules.js';
 
 export interface OfflineWorkBlock {
   id: string;
@@ -22,6 +23,20 @@ export interface OfflineWorkBlock {
 
 export interface FailedOfflineWorkBlock extends OfflineWorkBlock {
   error: string;
+}
+
+/** Control de calidad guardado en el dispositivo hasta que llega al servidor. */
+export interface OfflineQualityCheck {
+  id: string;
+  tenant_id: string;
+  order_id: string;
+  workstation_id: string;
+  checked_at: string;
+  measurements: MedidasCalidad;
+  /** Lo que ha visto el operario; el servidor lo vuelve a calcular. */
+  result: ResultadoCalidad;
+  /** El servidor lo ha rechazado: se cuenta en «Con error» y no se reenvía solo. */
+  error?: string;
 }
 
 export interface TenantConfig {
@@ -51,6 +66,7 @@ class KavanaHmiDatabase extends Dexie {
   failedBlocks!: Table<FailedOfflineWorkBlock>;
   tenantConfig!: Table<TenantConfig>;
   snapshots!: Table<LocalSnapshot>;
+  offlineChecks!: Table<OfflineQualityCheck>;
 
   constructor() {
     super('KavanaHmiDatabase');
@@ -77,6 +93,10 @@ class KavanaHmiDatabase extends Dexie {
       tenantConfig: 'tenantId',
       snapshots: 'id, tenantId, updatedAt',
     });
+    // Controles de calidad sin enviar (T-205).
+    this.version(6).stores({
+      offlineChecks: 'id, checked_at, order_id',
+    });
   }
 }
 
@@ -99,6 +119,7 @@ export async function purgeLocalData(): Promise<void> {
         localDb.failedBlocks.clear(),
         localDb.tenantConfig.clear(),
         localDb.snapshots.clear(),
+        localDb.offlineChecks.clear(),
       ]);
     } catch {
       // Último recurso: nada local que purgar de forma fiable; el token ya

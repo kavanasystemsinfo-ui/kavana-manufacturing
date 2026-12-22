@@ -1,3 +1,4 @@
+import type { MedidasCalidad } from '../utils/quality-rules.js';
 import { callApiWithTimeout } from './client.js';
 
 const API_BASE = '/api/v1';
@@ -189,6 +190,8 @@ export interface QualityCheck {
   defect_count: number;
   defect_type: string | null;
   notes: string | null;
+  /** Lo que midió el puesto; null en las altas manuales. */
+  measurements: MedidasCalidad | null;
   checked_at: string;
 }
 

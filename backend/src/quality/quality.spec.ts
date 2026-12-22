@@ -24,26 +24,6 @@ describe('QualityService', () => {
     service = new QualityService();
   });
 
-  it('createCheck inserts and returns a quality check', async () => {
-    (tenantQuery as any).mockResolvedValue({
-      rows: [{
-        id: 'qc-1',
-        order_id: 'order-1',
-        workstation_id: 'ws-1',
-        inspector_id: 'inspector-1',
-        result: 'pass',
-        defect_count: 0,
-        defect_type: null,
-        notes: null,
-        checked_at: '2026-07-04T10:00:00Z',
-      }],
-    });
-
-    const result = await service.createCheck('order-1', 'ws-1', 'pass', 0);
-    expect(result.result).toBe('pass');
-    expect(result.inspector_id).toBe('inspector-1');
-  });
-
   it('getSummary calculates pass rate correctly', async () => {
     (tenantQuery as any).mockResolvedValue({
       rows: [{

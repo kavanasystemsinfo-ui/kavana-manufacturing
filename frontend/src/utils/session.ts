@@ -21,7 +21,7 @@ export function limpiarSesionLocal(): void {
 export async function cerrarSesion(): Promise<void> {
   const sinEnviar = await contarPartesSinEnviar();
   if (sinEnviar > 0) {
-    const partes = sinEnviar === 1 ? 'Queda 1 parte' : `Quedan ${sinEnviar} partes`;
+    const partes = sinEnviar === 1 ? 'Queda 1 registro' : `Quedan ${sinEnviar} registros`;
     if (!window.confirm(`${partes} sin enviar. Si sales ahora se pierde lo apuntado. ¿Salir igualmente?`)) return;
   }
   limpiarSesionLocal();
@@ -33,7 +33,7 @@ export async function cerrarSesion(): Promise<void> {
 
 async function contarPartesSinEnviar(): Promise<number> {
   try {
-    return (await localDb.offlineBlocks.count()) + (await localDb.failedBlocks.count());
+    return (await localDb.offlineBlocks.count()) + (await localDb.failedBlocks.count()) + (await localDb.offlineChecks.count());
   } catch {
     return 0;
   }

@@ -161,6 +161,25 @@ async function seedE2eData(client) {
     [orderId],
   );
 
+  // El puesto pide control de calidad y el envase pesa 40 g: con eso el E2E comprueba
+  // que un control hecho sin red llega y avisa.
+  await client.query(
+    `UPDATE workstations SET quality_plan = '{"cada_min":60,"repetir_min":15,"muestras":5,"controles":["peso","sellado","fecha_lote"]}'::jsonb
+      WHERE tenant_id = 1 AND id = $1`,
+    [workstationId],
+  );
+  await client.query(`UPDATE manufacturing_models SET net_weight_g = 40 WHERE tenant_id = 1 AND name = $1`, [E2E.modelName]);
+  await client.query(
+    `UPDATE orders SET model_id = (SELECT id FROM manufacturing_models WHERE tenant_id = 1 AND name = $2 LIMIT 1)
+      WHERE tenant_id = 1 AND id = $1`,
+    [orderId, E2E.modelName],
+  );
+  await client.query(
+    `UPDATE tenants SET feature_matrix = jsonb_set(feature_matrix, '{modular_matrix,quality_assurance,enabled}', 'true') WHERE id = 1`,
+  );
+  await client.query(`DELETE FROM quality_checks WHERE tenant_id = 1 AND order_id = $1`, [orderId]);
+  await client.query(`DELETE FROM incidencias WHERE tenant_id = 1 AND order_id = $1 AND type = 'calidad'`, [orderId]);
+
   // El panel de operario saca las órdenes disponibles del puesto por defecto del
   // usuario, así que sin esta asignación la lista sale vacía.
   await client.query(

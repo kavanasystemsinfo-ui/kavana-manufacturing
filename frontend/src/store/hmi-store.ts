@@ -1,4 +1,6 @@
 import { create } from 'zustand';
+import { sendStationCheck } from '../api/quality.js';
+import type { MedidasCalidad, ResultadoCalidad } from '../utils/quality-rules.js';
 import { localDb, type OfflineWorkBlock } from '../db/local-db.js';
 import { ApiError, callApiWithTimeout } from '../api/client.js';
 import { fetchCapabilities, type TenantCapabilities } from '../api/admin.js';
@@ -94,6 +96,8 @@ interface HmiState {
     defectQuantity?: number,
     observations?: string | null,
   ) => Promise<void>;
+  /** Guarda el control en el dispositivo y lo envía en cuanto haya red. Falla si no se puede guardar. */
+  registerQualityCheck: (measurements: MedidasCalidad, result: ResultadoCalidad) => Promise<void>;
   loadOrder: (orderId: string) => Promise<void>;
   updateCustomFields: (orderId: string, customFields: Record<string, any>) => Promise<void>;
 }
@@ -145,8 +149,10 @@ function getDeviceId(): string {
 }
 
 async function loadQueueCounters() {
-  await useHmiStore.getState().setPendingCount(await localDb.offlineBlocks.count());
-  await useHmiStore.getState().setFailedCount(await localDb.failedBlocks.count());
+  const controles = await localDb.offlineChecks.toArray();
+  const rechazados = controles.filter((c) => c.error).length;
+  useHmiStore.getState().setPendingCount((await localDb.offlineBlocks.count()) + controles.length - rechazados);
+  useHmiStore.getState().setFailedCount((await localDb.failedBlocks.count()) + rechazados);
 }
 
 // Copia de trabajo del dispositivo. La red en planta va a ratos, así que lo que
@@ -156,7 +162,7 @@ const CLAVE_ORDENES = 'ordenes-disponibles';
 const ORDERS_TIMEOUT_MS = 45000;
 let ordersSeq = 0;
 
-async function guardarCopia(id: string, payload: unknown): Promise<void> {
+export async function guardarCopia(id: string, payload: unknown): Promise<void> {
   try {
     await localDb.snapshots.put({
       id,
@@ -169,7 +175,7 @@ async function guardarCopia(id: string, payload: unknown): Promise<void> {
   }
 }
 
-async function leerCopia<T>(id: string): Promise<T | null> {
+export async function leerCopia<T>(id: string): Promise<T | null> {
   try {
     const guardada = await localDb.snapshots.get(id);
     return (guardada?.payload as T) ?? null;
@@ -434,6 +440,22 @@ export const useHmiStore = create<HmiState>()((set, get) => ({
     // Call triggerSyncEngine AFTER isMutating is set to false
     void triggerSyncEngine();
   },
+
+  registerQualityCheck: async (measurements, result) => {
+    const { orderId, workstationId, tenantId } = get();
+    if (!orderId || !workstationId) throw new Error('No hay orden o puesto para el control');
+    await localDb.offlineChecks.add({
+      id: generateClientEventId(),
+      tenant_id: tenantId,
+      order_id: orderId,
+      workstation_id: workstationId,
+      checked_at: new Date().toISOString(),
+      measurements,
+      result,
+    });
+    await loadQueueCounters();
+    void triggerSyncEngine();
+  },
 }));
 
 const REINTENTO_INICIAL_MS = 15_000;
@@ -468,6 +490,29 @@ function clasificarFallo(error: unknown): 'rechazado' | 'saltar' | 'parar' {
   return error.status >= 500 ? 'saltar' : 'rechazado';
 }
 
+/** Envía los controles de calidad guardados, con el mismo criterio que los partes. */
+async function enviarControles(aplazados: Set<string>): Promise<void> {
+  for (;;) {
+    const cola = await localDb.offlineChecks.orderBy('checked_at').toArray();
+    const control = cola.find((c) => !c.error && !aplazados.has(c.id));
+    if (!control) return;
+    const { id, order_id, workstation_id, checked_at, measurements } = control;
+    try {
+      await sendStationCheck({ client_event_id: id, order_id, workstation_id, checked_at, measurements });
+      await localDb.offlineChecks.delete(id);
+      esperaReintento = REINTENTO_INICIAL_MS;
+    } catch (error) {
+      const fallo = clasificarFallo(error);
+      if (fallo === 'rechazado') {
+        await localDb.offlineChecks.update(id, { error: error instanceof Error ? error.message : String(error) });
+        continue;
+      }
+      aplazados.add(id);
+      if (fallo === 'parar') return;
+    }
+  }
+}
+
 export async function triggerSyncEngine() {
   const state = useHmiStore.getState();
 
@@ -478,6 +523,7 @@ export async function triggerSyncEngine() {
   useHmiStore.setState({ isSyncing: true });
   cancelarReintento();
   const aplazados = new Set<string>();
+  let parado = false;
 
   try {
     for (;;) {
@@ -497,7 +543,10 @@ export async function triggerSyncEngine() {
         const fallo = clasificarFallo(error);
         if (fallo !== 'rechazado') {
           aplazados.add(bloque.id);
-          if (fallo === 'parar') break;
+          if (fallo === 'parar') {
+            parado = true;
+            break;
+          }
           continue;
         }
         await localDb.failedBlocks.put({
@@ -509,6 +558,7 @@ export async function triggerSyncEngine() {
         await localDb.offlineBlocks.delete(bloque.id);
       }
     }
+    if (!parado) await enviarControles(aplazados);
   } finally {
     useHmiStore.setState({ isSyncing: false });
     await loadQueueCounters();
@@ -533,7 +583,10 @@ export async function reintentarFallidos(ids?: string[]): Promise<void> {
     await localDb.failedBlocks.delete(fallido.id);
   }
 
-  if (objetivo.length > 0) {
+  const controles = (await localDb.offlineChecks.toArray()).filter((c) => c.error && (!ids?.length || ids.includes(c.id)));
+  for (const c of controles) await localDb.offlineChecks.update(c.id, { error: undefined });
+
+  if (objetivo.length + controles.length > 0) {
     await loadQueueCounters();
     void triggerSyncEngine();
   }

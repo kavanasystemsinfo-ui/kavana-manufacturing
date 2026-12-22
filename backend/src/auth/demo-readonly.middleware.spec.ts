@@ -144,7 +144,6 @@ describe('DemoReadOnlyMiddleware', () => {
       '/api/v1/toolings',
       `/api/v1/toolings/${UUID}/cycles`,
       '/api/v1/production/calculators',
-      '/api/v1/quality/checks',
       '/api/v1/costs/entries',
     ]) {
       const res = makeRes();
@@ -154,13 +153,14 @@ describe('DemoReadOnlyMiddleware', () => {
     expect(next).not.toHaveBeenCalled();
   });
 
-  it('deja crear lo que sí se limpia: órdenes, incidencias, fotos, usuarios y partes', () => {
+  it('deja crear lo que sí se limpia: órdenes, incidencias, fotos, usuarios, partes y controles', () => {
     asDemoTenant('tenant_admin');
     for (const ruta of [
       '/api/v1/orders',
       '/api/v1/production/orders',
       `/api/v1/production/orders/${UUID}/transition`,
       '/api/v1/production/time-logs/sync',
+      '/api/v1/quality/checks',
       '/api/v1/incidencias',
       '/api/v1/incidencias/upload-session',
       '/api/v1/users',

@@ -111,7 +111,7 @@ OEE se calcula desde `production_work_blocks` en el backend (servicio OEE). No e
 
 ---
 
-### quality_checks (Migración 012)
+### quality_checks (Migración 012, modificada 048)
 Controles de calidad.
 
 | Columna | Tipo | Descripción |
@@ -121,12 +121,16 @@ Controles de calidad.
 | `order_id` | `UUID FK → orders` | |
 | `workstation_id` | `UUID FK → workstations` | |
 | `defect_type` | `TEXT` | Tipo de defecto |
-| `quantity` | `NUMERIC` | Cantidad afectada |
-| `result` | `TEXT` | `pass` o `fail` |
+| `defect_count` | `INTEGER` | Defectos; en un control del puesto, cuántos de sus controles fallan |
+| `result` | `TEXT` | `pass`, `fail` o `conditional` |
+| `measurements` | `JSONB` | Lo que midió el puesto: `pesos`, `sellado`, `fecha_lote`. NULL en altas manuales |
+| `client_event_id` | `UUID` | Identificador del dispositivo; único por tenant, evita duplicados al reenviar |
 | `checked_at` | `TIMESTAMPTZ` | |
 
 **RLS:** ✅ Por tenant_id
-**Índices:** `idx_quality_checks_tenant`, `idx_quality_checks_order`, `idx_quality_checks_workstation`, `idx_quality_checks_result`, `idx_quality_checks_checked_at`
+**Índices:** `idx_quality_checks_tenant`, `idx_quality_checks_order`, `idx_quality_checks_workstation`, `idx_quality_checks_result`, `idx_quality_checks_checked_at`, `idx_quality_checks_client_event` (único)
+
+El plan de cada puesto está en `workstations.quality_plan` (JSONB) y el peso del envase en `manufacturing_models.net_weight_g`.
 
 ---
 

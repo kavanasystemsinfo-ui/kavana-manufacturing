@@ -51,6 +51,8 @@ import { PauseModal } from './components/operator/PauseModal.js';
 import { OrderQueue } from './components/operator/OrderQueue.js';
 import { OrderSummary } from './components/operator/OrderSummary.js';
 import { StationLogs } from './components/operator/StationLogs.js';
+import { QualityCard } from './components/operator/QualityCard.js';
+import { useStationQuality } from './hooks/useStationQuality.js';
 import { QuickBlockForm } from './components/operator/QuickBlockForm.js';
 import { suggestBlockStart } from './utils/quick-block.js';
 import { ShiftClose } from './components/operator/ShiftClose.js';
@@ -153,6 +155,7 @@ export function OperatorPanel() {
   const emptyState = ordersEmptyState(orderSearch, assignedWorkstationName);
   const selectedOrder = useHmiStore((s) => s.selectedOrder);
   const { logs: orderLogs } = useOrderLogs(orderId ?? null, workstationId ?? null);
+  const quality = useStationQuality(orderId ?? null, workstationId ?? null);
   const summary = summarizeOrder((activeOrder ?? selectedOrder ?? {}) as SummaryOrder, orderLogs);
 
   const [isEditingFields, setIsEditingFields] = useState(false);
@@ -177,6 +180,7 @@ export function OperatorPanel() {
   const pantallaTour: PantallaOperario = showShift ? 'turno' : orderId ? 'orden' : 'cola';
   const tours = toursOperario({
     hayOrdenes: filteredOrders.length > 0,
+    hayCalidad: quality !== null,
     irACola: () => {
       setShowShift(false);
       useHmiStore.getState().leaveOrder();
@@ -349,6 +353,7 @@ export function OperatorPanel() {
                 />
             </div>
             <div className="flex flex-col gap-4">
+              <QualityCard variant="kavana" quality={quality} stopped={summary.stopped} onPause={() => setIsPauseModalOpen(true)} />
               <StationLogs variant="kavana" summary={summary} />
               {tieneCampos && (
               <div className="rounded-2xl border-2 border-kavana-orange/40 bg-kavana-dark/70 p-5 shadow-inner">

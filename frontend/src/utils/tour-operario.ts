@@ -6,6 +6,8 @@ export type PantallaOperario = 'cola' | 'orden' | 'turno';
 interface OpcionesTourOperario {
   /** Hay alguna orden en la cola: sin ellas no se ofrece ver cómo se trabaja una. */
   hayOrdenes: boolean;
+  /** El puesto pide controles de calidad: sin ellos la tarjeta no existe. */
+  hayCalidad: boolean;
   irACola: () => void;
   abrirOrden: () => void;
   abrirCierre: () => void;
@@ -90,6 +92,15 @@ export function toursOperario(o: OpcionesTourOperario): Record<PantallaOperario,
       content:
         'Si la máquina se para, pulsa Pausar y toca el motivo de la parada. Al volver a producir, pulsa Reanudar. El tiempo parado se cuenta solo.',
     },
+    ...(o.hayCalidad
+      ? [{
+          id: 'orden-calidad',
+          anchor: 'orden-calidad',
+          title: 'Control de calidad',
+          content:
+            'Te avisa cuando toca pesar unas bolsas y mirar el sellado y la fecha. Anotas lo que ves y el panel te dice si está bien o qué hacer.\nSi algo sale mal, el supervisor recibe una incidencia.',
+        }]
+      : []),
     {
       id: 'orden-ultimos',
       anchor: 'orden-ultimos',
