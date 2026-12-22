@@ -12,7 +12,7 @@
  * dejaría datos del turno anterior al siguiente operario.
  */
 
-const VERSION = 'kavana-hmi-v1';
+const VERSION = 'kavana-hmi-v2';
 const ARMAZON = ['/', '/index.html', '/manifest.webmanifest', '/logo.png'];
 
 self.addEventListener('install', (event) => {
@@ -22,10 +22,23 @@ self.addEventListener('install', (event) => {
       await Promise.all(
         ARMAZON.map((url) => cache.add(new Request(url, { cache: 'reload' })).catch(() => undefined)),
       );
+      await guardarRecursosDelArmazon(cache);
       await self.skipWaiting();
     })(),
   );
 });
+
+/**
+ * En la primera visita la página pide su JavaScript y sus estilos antes de que este
+ * trabajador exista, así que no pasaban por la caché: una recarga sin red dejaba la
+ * pantalla en blanco. Se leen del propio HTML porque su nombre cambia en cada versión.
+ */
+async function guardarRecursosDelArmazon(cache) {
+  const html = await cache.match('/index.html');
+  if (!html) return;
+  const rutas = new Set((await html.text()).match(/\/assets\/[^"'\s>]+/g) || []);
+  await Promise.all([...rutas].map((ruta) => cache.add(ruta).catch(() => undefined)));
+}
 
 self.addEventListener('activate', (event) => {
   event.waitUntil(
@@ -77,7 +90,9 @@ async function navegacion(request) {
 /** Recursos: se sirve la copia y se refresca por detrás. */
 async function estatico(request) {
   const cache = await caches.open(VERSION);
-  const guardado = await cache.match(request);
+  // `ignoreVary`: con «Vary: Origin» lo guardado al instalar no casaba con lo que pide la
+  // página. Son archivos propios, iguales para cualquiera.
+  const guardado = await cache.match(request, { ignoreVary: true });
 
   if (guardado) {
     fetch(request)
