@@ -3,7 +3,8 @@
 // partes y las incidencias que la planta tendría hasta ese momento.
 //
 //   Línea 1: EXT-01, SAZ-01, PES-01      Línea 2: EXT-02, SAZ-02, PES-02
-//   Comunes: MEZ-01 y MEZ-02 (un operario) y CTL-01. Solo cuentan las bolsas de PES-xx.
+//   MEZ-01 prepara la masa de la línea 1 y MEZ-02 la de la línea 2. CTL-01 es común.
+//   Solo cuentan las bolsas de PES-xx.
 //
 // Simula minuto a minuto desde EPOCA, siempre igual: el resultado de un minuto no
 // depende de cuándo se ejecute, solo de dónde se corta. Por eso el simulador puede
@@ -20,7 +21,7 @@ const MIN = 60000;
 // velocidad: bolsas/h de la línea. lote: cantidad de las órdenes. gramos: peso neto de la bolsa.
 const LINEAS = [
   {
-    clave: 'L1', puestos: ['EXT-01', 'SAZ-01', 'PES-01'], cola: 4,
+    clave: 'L1', mezcladora: 'MEZ-01', puestos: ['EXT-01', 'SAZ-01', 'PES-01'], cola: 4,
     modelos: [
       { nombre: 'Curls Maíz Salado 40g', gramos: 40, velocidad: 5400, lote: [40000, 90000] },
       { nombre: 'Palitos Arroz Integral 35g', gramos: 35, velocidad: 5400, lote: [30000, 70000] },
@@ -30,7 +31,7 @@ const LINEAS = [
     ],
   },
   {
-    clave: 'L2', puestos: ['EXT-02', 'SAZ-02', 'PES-02'], cola: 5,
+    clave: 'L2', mezcladora: 'MEZ-02', puestos: ['EXT-02', 'SAZ-02', 'PES-02'], cola: 5,
     modelos: [
       { nombre: 'Triturados Maíz Natural 50g', gramos: 50, velocidad: 3600, lote: [30000, 60000] },
       { nombre: 'Triturados Maíz Chile Limón 50g', gramos: 50, velocidad: 3600, lote: [20000, 50000] },
@@ -42,14 +43,14 @@ const LINEAS = [
   },
 ];
 
-// Tres equipos de ocho que rotan cada semana. Posición en el equipo:
-// mezclas, EXT-01, EXT-02, SAZ-01, SAZ-02, PES-01, PES-02, control.
+// Tres equipos de nueve que rotan cada semana. Posición en el equipo:
+// MEZ-01, EXT-01, EXT-02, SAZ-01, SAZ-02, PES-01, PES-02, control, MEZ-02.
 const EQUIPOS = [
-  ['op12', 'op04', 'op13', 'op06', 'op14', 'op08', 'op15', 'op10'],
-  ['op16', 'op05', 'op17', 'op07', 'op18', 'op09', 'op19', 'op11'],
-  ['op20', 'op21', 'op22', 'op23', 'op24', 'op25', 'op26', 'op27'],
+  ['op12', 'op04', 'op13', 'op06', 'op14', 'op08', 'op15', 'op10', 'op28'],
+  ['op16', 'op05', 'op17', 'op07', 'op18', 'op09', 'op19', 'op11', 'op29'],
+  ['op20', 'op21', 'op22', 'op23', 'op24', 'op25', 'op26', 'op27', 'op30'],
 ];
-const POSICION = { 'MEZ-01': 0, 'MEZ-02': 0, 'EXT-01': 1, 'EXT-02': 2, 'SAZ-01': 3, 'SAZ-02': 4, 'PES-01': 5, 'PES-02': 6, 'CTL-01': 7 };
+const POSICION = { 'MEZ-01': 0, 'MEZ-02': 8, 'EXT-01': 1, 'EXT-02': 2, 'SAZ-01': 3, 'SAZ-02': 4, 'PES-01': 5, 'PES-02': 6, 'CTL-01': 7 };
 const TURNOS = ['noche', 'manana', 'tarde'];
 
 // Paradas propias de cada máquina: cada cuántas horas de marcha y cuánto duran (min).
@@ -274,7 +275,40 @@ function simularLinea(linea, ahora) {
   }
 }
 
-/** Mezclas y control trabajan para las dos líneas por turnos, con un operario cada uno. */
+/**
+ * La mezcladora prepara la masa que gasta su extrusora, más lo que ella misma tira. Un ajuste
+ * corto lo absorbe la tolva; en las demás paradas de la extrusora la mezcladora también para.
+ */
+function partesDeMezcla(linea, partesDeLinea) {
+  const puesto = linea.mezcladora;
+  const partes = [];
+  let actual = null;
+  for (const p of partesDeLinea.filter((x) => x.puesto === linea.puestos[0]).sort((a, b) => a.inicio - b.inicio)) {
+    const tolva = p.motivo === 'ajuste_linea';
+    const sigue = actual && actual.tipo === 'produccion' && (p.tipo === 'produccion' || tolva)
+      && actual.orden === p.orden && actual.turno === p.turno && actual.fin === p.inicio && p.inicio % 3600000 !== 0;
+    if (sigue) {
+      actual.fin = p.fin;
+      actual.producido += p.producido;
+      continue;
+    }
+    const tipo = tolva ? 'produccion' : p.tipo;
+    const averia = p.motivo === 'averia_menor' || p.motivo === 'mantenimiento_menor';
+    actual = {
+      puesto, orden: p.orden, turno: p.turno, tipo, inicio: p.inicio, fin: p.fin, producido: p.producido, defectos: 0,
+      motivo: tipo === 'produccion' ? null : averia ? 'linea_parada' : p.motivo,
+      operario: EQUIPOS.find((e) => e.includes(p.operario))[POSICION[puesto]],
+    };
+    partes.push(actual);
+  }
+  for (const p of partes) {
+    p.defectos = Math.round(p.producido * rango(0.005, 0.018, azar('mezcla-def', puesto, p.inicio)));
+    p.producido += p.defectos;
+  }
+  return partes;
+}
+
+/** El control trabaja para las dos líneas, una hora con cada una. */
 function puestosComunes(ordenesPorLinea, ahora) {
   const partes = [];
   const activa = (clave, t) => ordenesPorLinea[clave].find((o) => o.inicio <= t && (o.fin === null || t < o.fin));
@@ -285,7 +319,6 @@ function puestosComunes(ordenesPorLinea, ahora) {
     for (const turno of cal.turnosDeJornada(jornada)) {
       const ini = turno.inicio.getTime();
       const tramos = [
-        ['MEZ-01', 'L1', 0, 120], ['MEZ-01', 'L2', 120, 240], ['MEZ-02', 'L1', 240, 360], ['MEZ-02', 'L2', 360, 480],
         ...Array.from({ length: 8 }, (_, h) => ['CTL-01', h % 2 ? 'L2' : 'L1', h * 60, h * 60 + 60]),
       ];
       for (const [puesto, linea, desde, hasta] of tramos) {
@@ -434,7 +467,7 @@ function simularPlanta(ahoraFecha) {
   const ahora = Math.floor(ahoraFecha.getTime() / MIN) * MIN;
   const lineas = LINEAS.map((l) => ({ linea: l, ...simularLinea(l, ahora) }));
   const comunes = puestosComunes(Object.fromEntries(lineas.map((l) => [l.linea.clave, l.ordenes])), ahora);
-  const partes = [...lineas.flatMap((l) => l.partes), ...comunes];
+  const partes = [...lineas.flatMap((l) => l.partes), ...lineas.flatMap((l) => partesDeMezcla(l.linea, l.partes)), ...comunes];
 
   const ordenes = [];
   for (const { linea, ordenes: suyas } of lineas) {
