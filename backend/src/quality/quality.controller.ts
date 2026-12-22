@@ -1,7 +1,7 @@
-import { BadRequestException, Controller, Get, Post, Body, Param, ParseUUIDPipe, Query, UseGuards } from '@nestjs/common';
+import { BadRequestException, Controller, Get, Post, Body, Param, Query, UseGuards } from '@nestjs/common';
 import { RequireFeature } from '../tenant-capabilities/require-feature.decorator.js';
 import { QualityService } from './quality.service.js';
-import { createQualityCheckSchema } from './dto.js';
+import { createQualityCheckSchema, planQuerySchema } from './dto.js';
 
 import { RequireRole } from '../auth/roles.decorator.js';
 import { RolesGuard } from '../auth/roles.guard.js';
@@ -24,11 +24,10 @@ export class QualityController {
 
   /** Lo que tiene que controlar un puesto en una orden y lo que ya ha controlado. */
   @Get('orders/:orderId/plan')
-  async getStationPlan(
-    @Param('orderId', ParseUUIDPipe) orderId: string,
-    @Query('workstation_id', ParseUUIDPipe) workstationId: string,
-  ) {
-    return this.qualityService.getStationPlan(orderId, workstationId);
+  async getStationPlan(@Param('orderId') orderId: string, @Query('workstation_id') workstationId: string) {
+    const ids = planQuerySchema.safeParse({ order_id: orderId, workstation_id: workstationId });
+    if (!ids.success) throw new BadRequestException('Hacen falta la orden y el puesto');
+    return this.qualityService.getStationPlan(ids.data.order_id, ids.data.workstation_id);
   }
 
   @Get('orders/:orderId/checks')

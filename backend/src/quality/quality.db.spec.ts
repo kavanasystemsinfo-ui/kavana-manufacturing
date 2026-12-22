@@ -8,7 +8,7 @@ import { QualityService } from './quality.service.js';
 // pasa si el mismo control llega dos veces desde la cola sin red (T-205).
 const HAS_DATABASE = Boolean(process.env.DATABASE_URL);
 const TENANT = 900012n;
-const envasadora = randomUUID();
+const envasadora = '00000000-0000-0000-0000-000000000912'; // como los puestos de la demo, sin versión de UUID
 const sinPlan = randomUUID();
 const operario = randomUUID();
 const modelo = randomUUID();
