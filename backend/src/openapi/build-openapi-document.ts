@@ -161,6 +161,7 @@ const RESUMENES: Readonly<Record<string, string>> = {
   'oee.getLiveTimeline': 'Partes de cada puesto en un rango (línea en vivo de un turno)',
   // quality
   'quality.createCheck': 'Registra un control de calidad',
+  'quality.getStationPlan': 'Qué controla un puesto en una orden y sus últimos controles',
   'quality.listChecks': 'Controles de calidad de una orden',
   'quality.getSummary': 'Resumen de calidad de una orden',
   // costs
@@ -202,18 +203,6 @@ const LITERAL_BODIES: Readonly<Record<string, object>> = {
     type: 'object',
     properties: { types: { type: 'array', items: { type: 'string' } } },
     required: ['types'],
-  },
-  'POST /quality/checks': {
-    type: 'object',
-    properties: {
-      order_id: { type: 'string', format: 'uuid' },
-      workstation_id: { type: 'string', format: 'uuid' },
-      result: { type: 'string', enum: ['pass', 'fail', 'conditional'] },
-      defect_count: { type: 'integer', minimum: 0 },
-      defect_type: { type: 'string' },
-      notes: { type: 'string' },
-    },
-    required: ['order_id', 'workstation_id', 'result', 'defect_count'],
   },
   'POST /costs/entries': {
     type: 'object',

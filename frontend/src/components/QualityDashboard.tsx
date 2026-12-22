@@ -2,6 +2,18 @@ import { useEffect, useState } from 'react';
 import { listOrders, listWorkstations, type Order, type Workstation } from '../api/admin-entities.js';
 import { createQualityCheck, listQualityChecks, getQualitySummary, type QualityCheck, type QualitySummary } from '../api/admin-entities.js';
 import { useThemeStore } from '../store/theme-store.js';
+import { RESULTADO, gramos } from '../utils/quality-check.js';
+
+const CONTROL: Record<string, string> = { peso: 'Peso', sellado: 'Sellado', fecha_lote: 'Fecha y lote' };
+
+/** «peso, fecha_lote» → «Peso, Fecha y lote». Un tipo escrito a mano se deja como está. */
+function tipoLegible(tipo: string | null): string {
+  return tipo ? tipo.split(', ').map((t) => CONTROL[t] ?? t).join(', ') : '';
+}
+
+function nombreOrden(o: Order): string {
+  return o.code || o.id.slice(0, 8);
+}
 
 export function QualityDashboard() {
   const theme = useThemeStore((s) => s.theme);
@@ -109,7 +121,7 @@ export function QualityDashboard() {
               isClassic ? 'bg-blue-600 text-white hover:bg-blue-700' : 'bg-indigo-600 text-white hover:bg-indigo-700'
             }`}
           >
-            + Nuevo Check
+            + Nuevo control
           </button>
         </div>
       </div>
@@ -126,7 +138,7 @@ export function QualityDashboard() {
             <select value={form.order_id} onChange={(e) => setForm({ ...form, order_id: e.target.value })} className={`${isClassic ? 'border-gray-300 bg-white text-gray-900' : 'bg-gray-900 text-white border-gray-600'} border rounded-lg px-3 py-2 text-sm`}>
               <option value="">Seleccionar orden</option>
               {orders.map((o) => (
-                <option key={o.id} value={o.id}>{o.id.slice(0, 8)} — {o.status}</option>
+                <option key={o.id} value={o.id}>{nombreOrden(o)}</option>
               ))}
             </select>
             <select value={form.workstation_id} onChange={(e) => setForm({ ...form, workstation_id: e.target.value })} className={`${isClassic ? 'border-gray-300 bg-white text-gray-900' : 'bg-gray-900 text-white border-gray-600'} border rounded-lg px-3 py-2 text-sm`}>
@@ -136,9 +148,9 @@ export function QualityDashboard() {
               ))}
             </select>
             <select value={form.result} onChange={(e) => setForm({ ...form, result: e.target.value as 'pass' | 'fail' | 'conditional' })} className={`${isClassic ? 'border-gray-300 bg-white text-gray-900' : 'bg-gray-900 text-white border-gray-600'} border rounded-lg px-3 py-2 text-sm`}>
-              <option value="pass">Pass</option>
-              <option value="fail">Fail</option>
-              <option value="conditional">Conditional</option>
+              <option value="pass">{RESULTADO.pass}</option>
+              <option value="fail">{RESULTADO.fail}</option>
+              <option value="conditional">{RESULTADO.conditional}</option>
             </select>
             <input type="number" min="0" placeholder="Defectos" value={form.defect_count} onChange={(e) => setForm({ ...form, defect_count: Number(e.target.value) })} className={`${isClassic ? 'border-gray-300 bg-white text-gray-900' : 'bg-gray-900 text-white border-gray-600'} border rounded-lg px-3 py-2 text-sm`} />
           </div>
@@ -161,9 +173,9 @@ export function QualityDashboard() {
             onChange={(e) => setSelectedOrder(e.target.value || null)}
             className={`w-full border rounded-lg px-3 py-2 text-sm ${isClassic ? 'border-gray-300 bg-white text-gray-900' : 'bg-gray-900 text-white border-gray-600'}`}
           >
-            <option value="">Todas las órdenes</option>
+            <option value="">Elige una orden</option>
             {orders.map((o) => (
-              <option key={o.id} value={o.id}>{o.id.slice(0, 8)} — {o.status}</option>
+              <option key={o.id} value={o.id}>{nombreOrden(o)}</option>
             ))}
           </select>
         </div>
@@ -178,15 +190,15 @@ export function QualityDashboard() {
               </div>
               <div>
                 <div className="text-2xl font-bold text-green-500">{summary.passed}</div>
-                <div className={`text-xs ${isClassic ? 'text-gray-500' : 'text-gray-400'}`}>Pass</div>
+                <div className={`text-xs ${isClassic ? 'text-gray-500' : 'text-gray-400'}`}>Conformes</div>
               </div>
               <div>
                 <div className="text-2xl font-bold text-red-500">{summary.failed}</div>
-                <div className={`text-xs ${isClassic ? 'text-gray-500' : 'text-gray-400'}`}>Fail</div>
+                <div className={`text-xs ${isClassic ? 'text-gray-500' : 'text-gray-400'}`}>No conformes</div>
               </div>
               <div>
                 <div className={`text-2xl font-bold ${summary.pass_rate >= 80 ? 'text-green-500' : summary.pass_rate >= 60 ? 'text-amber-500' : 'text-red-500'}`}>{summary.pass_rate}%</div>
-                <div className={`text-xs ${isClassic ? 'text-gray-500' : 'text-gray-400'}`}>Pass Rate</div>
+                <div className={`text-xs ${isClassic ? 'text-gray-500' : 'text-gray-400'}`}>% conformes</div>
               </div>
             </div>
             <div className={`mt-3 h-2 rounded-full overflow-hidden ${isClassic ? 'bg-gray-100' : 'bg-gray-700'}`}>
@@ -212,6 +224,7 @@ export function QualityDashboard() {
               <th className={`px-4 py-3 text-left text-xs font-semibold uppercase tracking-wider ${isClassic ? 'text-gray-500' : 'text-gray-400'}`}>Resultado</th>
               <th className={`px-4 py-3 text-left text-xs font-semibold uppercase tracking-wider ${isClassic ? 'text-gray-500' : 'text-gray-400'}`}>Defectos</th>
               <th className={`px-4 py-3 text-left text-xs font-semibold uppercase tracking-wider ${isClassic ? 'text-gray-500' : 'text-gray-400'}`}>Tipo</th>
+              <th className={`px-4 py-3 text-left text-xs font-semibold uppercase tracking-wider ${isClassic ? 'text-gray-500' : 'text-gray-400'}`}>Pesos</th>
               <th className={`px-4 py-3 text-left text-xs font-semibold uppercase tracking-wider ${isClassic ? 'text-gray-500' : 'text-gray-400'}`}>Fecha</th>
             </tr>
           </thead>
@@ -222,17 +235,18 @@ export function QualityDashboard() {
                 <td className="px-4 py-3">
                   <span className={`inline-flex px-2 py-0.5 rounded-full text-xs font-medium ${
                     c.result === 'pass' ? 'bg-green-100 text-green-800' : c.result === 'fail' ? 'bg-red-100 text-red-800' : 'bg-amber-100 text-amber-800'
-                  }`}>{c.result}</span>
+                  }`}>{RESULTADO[c.result]}</span>
                 </td>
                 <td className={`px-4 py-3 text-sm ${isClassic ? 'text-gray-800' : 'text-gray-200'}`}>{c.defect_count}</td>
-                <td className={`px-4 py-3 text-sm ${isClassic ? 'text-gray-500' : 'text-gray-400'}`}>{c.defect_type ?? '—'}</td>
-                <td className={`px-4 py-3 text-sm ${isClassic ? 'text-gray-500' : 'text-gray-400'}`}>{new Date(c.checked_at).toLocaleString()}</td>
+                <td className={`px-4 py-3 text-sm ${isClassic ? 'text-gray-500' : 'text-gray-400'}`}>{tipoLegible(c.defect_type)}</td>
+                <td className={`px-4 py-3 text-sm ${isClassic ? 'text-gray-500' : 'text-gray-400'}`}>{c.measurements?.pesos?.map(gramos).join(' · ')}</td>
+                <td className={`px-4 py-3 text-sm ${isClassic ? 'text-gray-500' : 'text-gray-400'}`}>{new Date(c.checked_at).toLocaleString('es-ES')}</td>
               </tr>
             ))}
             {checks.length === 0 && (
               <tr>
-                <td colSpan={5} className={`px-4 py-8 text-center text-sm ${isClassic ? 'text-gray-400' : 'text-gray-500'}`}>
-                  No hay checks de calidad registrados
+                <td colSpan={6} className={`px-4 py-8 text-center text-sm ${isClassic ? 'text-gray-400' : 'text-gray-500'}`}>
+                  {selectedOrder ? 'Esta orden no tiene controles de calidad' : 'Elige una orden para ver sus controles'}
                 </td>
               </tr>
             )}

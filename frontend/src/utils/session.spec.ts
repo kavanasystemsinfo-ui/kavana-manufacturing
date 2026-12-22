@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const { offline, failed, purge } = vi.hoisted(() => ({ offline: vi.fn(), failed: vi.fn(), purge: vi.fn() }));
 vi.mock('../db/local-db.js', () => ({
-  localDb: { offlineBlocks: { count: offline }, failedBlocks: { count: failed } },
+  localDb: { offlineBlocks: { count: offline }, failedBlocks: { count: failed }, offlineChecks: { count: async () => 0 } },
   purgeLocalData: purge,
 }));
 
@@ -22,7 +22,7 @@ describe('cerrarSesion', () => {
     offline.mockResolvedValue(2);
     const confirmar = vi.spyOn(window, 'confirm').mockReturnValue(false);
     await cerrarSesion();
-    expect(confirmar).toHaveBeenCalledWith(expect.stringContaining('Quedan 2 partes sin enviar'));
+    expect(confirmar).toHaveBeenCalledWith(expect.stringContaining('Quedan 2 registros sin enviar'));
     expect(purge).not.toHaveBeenCalled();
     expect(localStorage.getItem('kavana_dev_token')).toBe('t');
   });

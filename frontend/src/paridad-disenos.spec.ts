@@ -23,6 +23,7 @@ const COMPARTIDO: Array<[string, string]> = [
   ['<OrderQueue', 'cola de órdenes'],
   ['<OrderSummary', 'resumen de la orden'],
   ['<StationLogs', 'últimos partes del puesto'],
+  ['<QualityCard', 'control de calidad del puesto'],
   ['<QuickBlockForm', 'registro rápido de bloques'],
   ['<ShiftClose', 'cierre de turno'],
   ['<PauseModal', 'pausa con motivo de un toque'],

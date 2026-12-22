@@ -13,7 +13,7 @@ import { getTenantContext } from './tenant-context.storage.js';
 //     Desde T-201 el cuerpo solo puede llevar `status`: por esa puerta se colaban
 //     el título de una incidencia o el puesto de una orden.
 //   - POST: permitido solo en lo que luego borra scripts/limpiar-demo-visitantes.cjs
-//     (órdenes, incidencias, fotos, usuarios) y en registrar partes. Un puesto o un
+//     (órdenes, incidencias, fotos, usuarios, controles de calidad) y en registrar partes. Un puesto o un
 //     modelo creado por un visitante se quedaba para siempre y el simulador lo usaba.
 //     Es una lista de permitidos: una ruta nueva nace bloqueada en la demo.
 // Un movimiento de estado sí queda guardado, así que el visitante siguiente ve
@@ -28,7 +28,7 @@ const BLOCKED_METHODS = new Set(['DELETE']);
 const STATE_CHANGE_METHODS = new Set(['PUT', 'PATCH']);
 const STATE_CHANGE_PATHS = /\/(orders|incidencias)\/[0-9a-fA-F-]{36}\/?$/;
 const POST_PATHS =
-  /^\/api\/v1\/(orders|users|incidencias|incidencias\/upload-session|production\/orders|production\/orders\/[^/]+\/transition|production\/time-logs\/sync)\/?$/;
+  /^\/api\/v1\/(orders|users|incidencias|incidencias\/upload-session|production\/orders|production\/orders\/[^/]+\/transition|production\/time-logs\/sync|quality\/checks)\/?$/;
 
 
 @Injectable()
@@ -44,7 +44,7 @@ export class DemoReadOnlyMiddleware implements NestMiddleware {
         response.status(403).json({
           statusCode: 403,
           message:
-            'Demo de solo lectura: aquí no se pueden borrar datos ni cambiar la configuración o los catálogos. Sí puedes crear y mover órdenes e incidencias y registrar partes; lo que crees se borra solo.',
+            'Demo de solo lectura: aquí no se pueden borrar datos ni cambiar la configuración o los catálogos. Sí puedes crear y mover órdenes e incidencias y registrar partes y controles; lo que crees se borra solo.',
         });
         return;
       }

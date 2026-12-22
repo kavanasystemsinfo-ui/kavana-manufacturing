@@ -31,7 +31,7 @@ const DE_CABECERA = new Set(['header-title', 'header-theme', 'header-help', 'hea
 
 describe('toursOperario', () => {
   for (const esModerno of [true, false]) {
-    const tours = toursOperario({ hayOrdenes: true, ...accionesVacias });
+    const tours = toursOperario({ hayOrdenes: true, hayCalidad: true, ...accionesVacias });
     const diseno = esModerno ? 'Moderno' : 'Clásico';
 
     it(`${diseno}: cada paso tiene título, texto y ancla (salvo la pregunta final sin ancla)`, () => {
@@ -62,7 +62,7 @@ describe('toursOperario', () => {
   }
 
   it('los tours se encadenan: cola → orden → cierre de turno', () => {
-    const t = toursOperario({ hayOrdenes: true, ...accionesVacias });
+    const t = toursOperario({ hayOrdenes: true, hayCalidad: true, ...accionesVacias });
     expect(t.cola[t.cola.length - 1].siguiente).toBe('orden');
     expect(t.orden[t.orden.length - 1].siguiente).toBe('turno');
     expect(t.turno[t.turno.length - 1].siguiente).toBeUndefined();
@@ -70,13 +70,13 @@ describe('toursOperario', () => {
   });
 
   it('sin órdenes en la cola no se ofrece ver cómo se trabaja una', () => {
-    const t = toursOperario({ hayOrdenes: false, ...accionesVacias });
+    const t = toursOperario({ hayOrdenes: false, hayCalidad: false, ...accionesVacias });
     expect(t.cola.some((p) => p.siguiente)).toBe(false);
   });
 
   it('el primer paso de cada tour lleva a su pantalla', () => {
     const acciones = { irACola: vi.fn(), abrirOrden: vi.fn(), abrirCierre: vi.fn() };
-    const t = toursOperario({ hayOrdenes: true, ...acciones });
+    const t = toursOperario({ hayOrdenes: true, hayCalidad: true, ...acciones });
     t.cola[0].action?.();
     t.orden[0].action?.();
     t.turno[0].action?.();

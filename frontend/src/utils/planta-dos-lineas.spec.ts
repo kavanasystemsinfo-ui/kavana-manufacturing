@@ -1,11 +1,13 @@
 import { describe, expect, it } from 'vitest';
 // @ts-expect-error CommonJS sin tipos: es el modelo que usa el simulador de la demo.
 import modelo from '../../../scripts/planta-dos-lineas.cjs';
+import { evaluarControl } from './quality-rules.js';
 
 interface Parte { id: string; ordenId: string; puesto: string; operario: string; tipo: string; inicio: Date; fin: Date; motivo: string | null; producido: number; defectos: number }
 interface Orden { id: string; codigo: string; estado: string; cantidad: number; producido: number; defectos: number; creada: Date; puesto: string; modelo: string }
 interface Incidencia { id: string; tipo: string; estado: string; creada: Date; puesto: string }
-const simular = (iso: string) => modelo.simularPlanta(new Date(iso)) as { ordenes: Orden[]; partes: Parte[]; incidencias: Incidencia[] };
+interface Control { id: string; ordenId: string; puesto: string; hora: Date; resultado: string; fallo: string | null; medidas: { pesos: number[]; sellado: boolean; fecha_lote: boolean } }
+const simular = (iso: string) => modelo.simularPlanta(new Date(iso)) as { ordenes: Orden[]; partes: Parte[]; incidencias: Incidencia[]; controles: Control[] };
 
 const AHORA = '2026-12-22T14:00:00Z';
 const planta = simular(AHORA);
@@ -48,6 +50,28 @@ describe('planta de dos líneas', () => {
         expect(partes[i].fin.getTime() - entrada).toBeLessThanOrEqual(8 * 3600000);
       }
     }
+  });
+
+  it('los controles de calidad cuadran con las reglas, con la marcha de la envasadora y con las incidencias', () => {
+    const { controles } = planta;
+    expect(new Set(controles.map((c) => c.id)).size).toBe(controles.length);
+    const gramos = new Map<string, number>(modelo.LINEAS.flatMap((l: { modelos: { nombre: string; gramos: number }[] }) => l.modelos.map((m) => [m.nombre, m.gramos])));
+    const ordenes = new Map(planta.ordenes.map((o) => [o.id, o]));
+    const partesDe = new Map<string, Parte[]>();
+    for (const p of planta.partes) if (p.tipo === 'produccion') partesDe.set(p.ordenId, [...(partesDe.get(p.ordenId) ?? []), p]);
+    for (const c of controles) {
+      const v = evaluarControl(c.medidas, gramos.get(ordenes.get(c.ordenId)!.modelo)!);
+      expect([v.resultado, v.fallos.join()]).toEqual([c.resultado, c.fallo ?? '']);
+      expect(c.hora.getTime()).toBeLessThanOrEqual(Date.parse(AHORA));
+      expect(partesDe.get(c.ordenId)!.some((p) => p.puesto === c.puesto && p.inicio <= c.hora && c.hora < p.fin)).toBe(true);
+    }
+    const malos = controles.filter((c) => c.resultado === 'fail');
+    expect(malos.length).toBeGreaterThan(0);
+    expect(malos.length / controles.length).toBeLessThan(0.02);
+    for (const c of malos) expect(planta.incidencias.some((i) => i.tipo === 'calidad' && i.creada.getTime() === c.hora.getTime())).toBe(true);
+    // Relanzar el simulador no cambia los controles ya hechos.
+    const despues = new Map(simular('2026-12-22T15:00:00Z').controles.map((c) => [c.id, c]));
+    for (const c of controles) expect(despues.get(c.id)).toEqual(c);
   });
 
   it('una hora después, lo ya cerrado no cambia (el cron puede relanzarse)', () => {

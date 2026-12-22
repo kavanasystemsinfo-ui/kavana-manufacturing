@@ -2,6 +2,7 @@
 // Se lanza una vez, con la migración 047 aplicada y antes del simulador nuevo.
 //
 //   node preparar-planta-dos-lineas.cjs             -> catálogos y plantilla; no borra nada
+//   node preparar-planta-dos-lineas.cjs --calidad   -> solo el control de calidad (T-205, migración 048); no borra nada
 //   node preparar-planta-dos-lineas.cjs --rehacer   -> además BORRA el histórico simulado anterior
 //
 // --rehacer es irreversible: antes hay que sacar una copia de la base. Quita las órdenes
@@ -11,7 +12,7 @@
 'use strict';
 const { randomBytes, scryptSync } = require('node:crypto');
 const { getClient } = require('./db.cjs');
-const { LINEAS } = require('./planta-dos-lineas.cjs');
+const { LINEAS, PLAN_CALIDAD } = require('./planta-dos-lineas.cjs');
 
 const TENANT = 100;
 const PUBLICOS = ['1094', '047', 'admin'];
@@ -27,6 +28,39 @@ const NUEVOS = [
 function claveInservible() {
   const sal = randomBytes(16).toString('hex');
   return `scrypt:${sal}:${scryptSync(randomBytes(32).toString('hex'), sal, 64).toString('hex')}`;
+}
+
+/** Enciende el módulo de calidad, da el plan a las envasadoras y el peso neto a cada modelo. Repetible. */
+async function prepararCalidad(c) {
+  for (const linea of LINEAS) {
+    for (const m of linea.modelos) {
+      const r = await c.query('UPDATE manufacturing_models SET net_weight_g = $3 WHERE tenant_id = $1 AND name = $2', [TENANT, m.nombre, m.gramos]);
+      if (r.rowCount !== 1) throw new Error(`Modelo «${m.nombre}»: se esperaba uno y hay ${r.rowCount}`);
+    }
+  }
+  const puestos = await c.query(
+    `UPDATE workstations SET quality_plan = $2::jsonb WHERE tenant_id = $1 AND code LIKE 'PES-%'`, [TENANT, JSON.stringify(PLAN_CALIDAD)]);
+  // La versión solo sube si cambia algo: la API la usa para saber que tiene que releer los módulos.
+  await c.query(
+    `UPDATE tenants SET governance_version = governance_version + 1, updated_at = NOW(),
+            feature_matrix = jsonb_set(feature_matrix, '{modular_matrix,quality_assurance}',
+              COALESCE(feature_matrix #> '{modular_matrix,quality_assurance}', '{}'::jsonb) || '{"enabled": true}'::jsonb)
+      WHERE id = $1 AND feature_matrix #>> '{modular_matrix,quality_assurance,enabled}' IS DISTINCT FROM 'true'`, [TENANT]);
+  const { rows } = await c.query(`SELECT feature_matrix #>> '{modular_matrix,quality_assurance,enabled}' AS activo FROM tenants WHERE id = $1`, [TENANT]);
+  if (rows[0]?.activo !== 'true') throw new Error('El módulo de calidad no ha quedado encendido');
+  return { envasadorasConPlan: puestos.rowCount };
+}
+
+async function prepararSoloCalidad(c) {
+  await c.query('BEGIN');
+  try {
+    const hecho = await prepararCalidad(c);
+    await c.query('COMMIT');
+    return hecho;
+  } catch (e) {
+    await c.query('ROLLBACK');
+    throw e;
+  }
 }
 
 async function prepararPlanta(c, { rehacer = false } = {}) {
@@ -77,6 +111,7 @@ async function prepararPlanta(c, { rehacer = false } = {}) {
     await c.query(
       `UPDATE users SET default_workstation_id = (SELECT id FROM workstations WHERE tenant_id = $1 AND code = 'PES-01')
         WHERE tenant_id = $1 AND username = '1094'`, [TENANT]);
+    Object.assign(hecho, await prepararCalidad(c));
     await c.query('COMMIT');
     return hecho;
   } catch (e) {
@@ -85,12 +120,12 @@ async function prepararPlanta(c, { rehacer = false } = {}) {
   }
 }
 
-module.exports = { prepararPlanta };
+module.exports = { prepararPlanta, prepararSoloCalidad };
 
 if (require.main === module) {
   const c = getClient();
   c.connect()
-    .then(() => prepararPlanta(c, { rehacer: process.argv.includes('--rehacer') }))
+    .then(() => (process.argv.includes('--calidad') ? prepararSoloCalidad(c) : prepararPlanta(c, { rehacer: process.argv.includes('--rehacer') })))
     .then((r) => { console.log('✅ Planta preparada:', JSON.stringify(r)); return c.end(); })
     .catch((e) => { console.error('FATAL:', e.message.slice(0, 300)); process.exit(1); });
 }

@@ -18,6 +18,13 @@ vi.mock('../db/local-db.js', () => ({
       delete: vi.fn(),
       toArray: vi.fn().mockResolvedValue([]),
     },
+    offlineChecks: {
+      add: vi.fn(),
+      update: vi.fn(),
+      delete: vi.fn(),
+      orderBy: vi.fn().mockReturnValue({ toArray: vi.fn().mockResolvedValue([]) }),
+      toArray: vi.fn().mockResolvedValue([]),
+    },
     tenantConfig: {
       put: vi.fn(),
       get: vi.fn(),
@@ -391,5 +398,57 @@ describe('HmiStore - copia local de las órdenes', () => {
 
     expect(useHmiStore.getState().activeOrder).toEqual(orden);
     expect(useHmiStore.getState().currentStatus).toBe('in_progress');
+  });
+});
+
+describe('Motor de sync: controles de calidad', () => {
+  const control = (id: string, hora: string) => ({
+    id, tenant_id: '1', order_id: 'ord-1', workstation_id: 'ws-1', checked_at: `2026-06-14T${hora}:00.000Z`,
+    measurements: { sellado: true }, result: 'pass' as const,
+  });
+  let cola: Array<ReturnType<typeof control> & { error?: string }>;
+
+  beforeEach(() => {
+    vi.useFakeTimers();
+    vi.clearAllMocks();
+    vi.mocked(callApiWithTimeout).mockReset();
+    colaDeBloques([]);
+    cola = [control('c1', '08:00'), control('c2', '09:00')];
+    vi.mocked(localDb.offlineChecks.orderBy).mockReturnValue({ toArray: async () => [...cola] } as never);
+    vi.mocked(localDb.offlineChecks.toArray).mockImplementation((async () => [...cola]) as never);
+    vi.mocked(localDb.offlineChecks.delete).mockImplementation((async (id: string) => { cola = cola.filter((c) => c.id !== id); }) as never);
+    vi.mocked(localDb.offlineChecks.update).mockImplementation((async (id: string, cambio: object) => { cola = cola.map((c) => (c.id === id ? { ...c, ...cambio } : c)); }) as never);
+    useHmiStore.setState({ isOnline: true, isMutating: false, isSyncing: false, pendingCount: 0, failedCount: 0 });
+  });
+
+  afterEach(() => {
+    vi.clearAllTimers();
+    vi.useRealTimers();
+    vi.mocked(localDb.offlineChecks.toArray).mockResolvedValue([]);
+    vi.mocked(localDb.offlineChecks.orderBy).mockReturnValue({ toArray: async () => [] } as never);
+  });
+
+  it('los envía en orden con su identificador, para que el servidor no los duplique', async () => {
+    vi.mocked(callApiWithTimeout).mockResolvedValue({});
+    await triggerSyncEngine();
+    const cuerpos = vi.mocked(callApiWithTimeout).mock.calls.map(([, init]) => JSON.parse(String(init?.body)).client_event_id);
+    expect(cuerpos).toEqual(['c1', 'c2']);
+    expect(cola).toEqual([]);
+  });
+
+  it('uno rechazado pasa a «Con error» y no frena al siguiente', async () => {
+    vi.mocked(callApiWithTimeout).mockRejectedValueOnce(new ApiError('Faltan medidas', 400)).mockResolvedValue({});
+    await triggerSyncEngine();
+    expect(cola.map((c) => c.id)).toEqual(['c1']);
+    expect(cola[0].error).toContain('Faltan medidas');
+    expect(useHmiStore.getState()).toMatchObject({ pendingCount: 0, failedCount: 1 });
+  });
+
+  it('sin red se quedan todos en el dispositivo', async () => {
+    vi.mocked(callApiWithTimeout).mockRejectedValue(new TypeError('Failed to fetch'));
+    await triggerSyncEngine();
+    expect(cola).toHaveLength(2);
+    expect(cola.some((c) => c.error)).toBe(false);
+    expect(useHmiStore.getState()).toMatchObject({ pendingCount: 2, failedCount: 0 });
   });
 });

@@ -89,6 +89,10 @@ Las cantidades producidas y defectos se suben automáticamente.`,
       content: 'A medida que trabajas, el sistema acumula tiempo de producción y conteo de piezas. Si pierdes conexión, los datos quedan guardados localmente y se sincronizan cuando vuelve la red.',
     },
     {
+      title: 'Control de calidad',
+      content: 'Si tu puesto pide controles, la tarjeta avisa cuando toca. Pesa las bolsas, mira el sellado y la fecha, y guarda. Si sale «No conforme», sigue los pasos que aparecen y repite el control. Funciona también sin conexión.',
+    },
+    {
       title: '¿Quién soy en el panel?',
       content: 'En la cabecera verás tu nombre real (no un código). El sistema usa tu nombre y apellidos configurados por el administrador. Si aparece un código extraño, pide al admin que complete tu ficha.',
     },

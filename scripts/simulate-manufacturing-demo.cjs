@@ -5,7 +5,7 @@
 //   node simulate-manufacturing-demo.cjs            -> los últimos 3 días, hasta ahora
 //   node simulate-manufacturing-demo.cjs --todo     -> todo desde la época del modelo
 //
-// Cada orden, parte e incidencia tiene un identificador fijo: relanzarlo reescribe las
+// Cada orden, parte, incidencia y control de calidad tiene un identificador fijo: relanzarlo reescribe las
 // mismas filas y de paso repone lo que un visitante haya cambiado en ellas. La base tiene
 // que estar preparada con scripts/preparar-planta-dos-lineas.cjs.
 'use strict';
@@ -54,6 +54,11 @@ async function escribirPlanta(c, ahora, { todo = false } = {}) {
     resolved_at: i.resuelta, created_at: i.creada, updated_at: i.actualizada,
   }));
 
+  const controles = planta.controles.filter((q) => q.hora >= desde).map((q) => ({
+    id: q.id, order_id: q.ordenId, workstation_id: id(puestos, q.puesto), inspector_id: id(usuarios, q.operario), result: q.resultado,
+    defect_count: q.fallo ? 1 : 0, defect_type: q.fallo, measurements: q.medidas, checked_at: q.hora,
+  }));
+
   await c.query('BEGIN');
   try {
     // Lo que un visitante apuntó ayer en una orden de la planta: su limpieza solo quita las órdenes que crea él.
@@ -61,6 +66,11 @@ async function escribirPlanta(c, ahora, { todo = false } = {}) {
       `DELETE FROM production_work_blocks b USING orders o, users u
         WHERE b.tenant_id = $1 AND o.tenant_id = b.tenant_id AND o.id = b.order_id AND o.created_by = 'system'
           AND u.tenant_id = b.tenant_id AND u.id = b.operator_id AND u.username = ANY($2) AND b.registered_at < $3`,
+      [TENANT, PUBLICOS, new Date(ahora.getTime() - 86400000)],
+    );
+    const controlesVisitantes = await c.query(
+      `DELETE FROM quality_checks q USING users u
+        WHERE q.tenant_id = $1 AND u.tenant_id = q.tenant_id AND u.id::text = q.inspector_id AND u.username = ANY($2) AND q.created_at < $3`,
       [TENANT, PUBLICOS, new Date(ahora.getTime() - 86400000)],
     );
     // Sus órdenes sin partes caducan al día. Las de hace más de 14 días son histórico de la demo.
@@ -110,8 +120,20 @@ async function escribirPlanta(c, ahora, { todo = false } = {}) {
       ON CONFLICT (tenant_id, id) DO UPDATE SET status = EXCLUDED.status, assigned_to = EXCLUDED.assigned_to,
              resolved_at = EXCLUDED.resolved_at, updated_at = EXCLUDED.updated_at
        WHERE incidencias.status IS DISTINCT FROM EXCLUDED.status`);
+    // Un control no cambia una vez hecho: si ya está, se deja.
+    const nControles = await porLotes(c, controles, `
+      INSERT INTO quality_checks (id, tenant_id, order_id, workstation_id, inspector_id, result, defect_count, defect_type, measurements,
+             checked_at, created_at)
+      SELECT x.id, $1::int, x.order_id, x.workstation_id, x.inspector_id, x.result, x.defect_count, x.defect_type, x.measurements,
+             x.checked_at, x.checked_at
+        FROM jsonb_to_recordset($2::jsonb) AS x(id uuid, order_id uuid, workstation_id uuid, inspector_id text, result text,
+             defect_count int, defect_type text, measurements jsonb, checked_at timestamptz)
+      ON CONFLICT (id) DO NOTHING`);
     await c.query('COMMIT');
-    return { ordenes: nOrdenes, partes: nPartes, incidencias: nIncidencias, visitantes: visitantes.rowCount + caducadas.rowCount };
+    return {
+      ordenes: nOrdenes, partes: nPartes, incidencias: nIncidencias, controles: nControles,
+      visitantes: visitantes.rowCount + controlesVisitantes.rowCount + caducadas.rowCount,
+    };
   } catch (e) {
     await c.query('ROLLBACK');
     throw e;
@@ -125,7 +147,7 @@ if (require.main === module) {
   c.connect()
     .then(() => escribirPlanta(c, new Date(), { todo: process.argv.includes('--todo') }))
     .then((r) => {
-      console.log(`✅ Simulación completada: ${r.ordenes} órdenes, ${r.partes} partes y ${r.incidencias} incidencias escritas; ${r.visitantes} partes u órdenes de visitantes retirados`);
+      console.log(`✅ Simulación completada: ${r.ordenes} órdenes, ${r.partes} partes, ${r.incidencias} incidencias y ${r.controles} controles escritos; ${r.visitantes} partes, controles u órdenes de visitantes retirados`);
       return c.end();
     })
     .catch((e) => { console.error('FATAL:', e.message.slice(0, 300)); process.exit(1); });

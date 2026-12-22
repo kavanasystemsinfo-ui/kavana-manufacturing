@@ -1,3 +1,4 @@
+import { createQualityCheckSchema } from '../quality/dto.js';
 import { z } from 'zod';
 import { createIncidenciaSchema, updateIncidenciaSchema } from '../incidencias/dto.js';
 import { CreateUserDtoSchema, UpdateUserDtoSchema } from '../users/dto.js';
@@ -23,7 +24,7 @@ import type { ZodSchema } from 'zod';
  * materials no valida (POST/PATCH llegan con `data: any` al servicio): su
  * contrato se declara literal en build-openapi-document.ts hasta que tenga
  * su zod. Los handlers que leen propiedades sueltas del body (amount, pieces,
- * enabled, types, quality/costs) tampoco usan zod de objeto completo: se
+ * enabled, types, costs) tampoco usan zod de objeto completo: se
  * declaran literales por el mismo motivo.
  */
 const ENTRIES: ReadonlyArray<readonly [string, ZodSchema]> = [
@@ -44,6 +45,7 @@ const ENTRIES: ReadonlyArray<readonly [string, ZodSchema]> = [
     ['POST /production/calculators', createCalculatorSchema],
     ['POST /incidencias', createIncidenciaSchema],
     ['PUT /incidencias/:id', updateIncidenciaSchema],
+    ['POST /quality/checks', createQualityCheckSchema],
     ['POST /ai-advisor/ask', askAdvisorSchema],
     ['POST /ai-advisor/ask-tech', askAdvisorSchema],
 ];

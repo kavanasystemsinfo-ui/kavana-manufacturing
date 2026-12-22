@@ -17,27 +17,27 @@ const cal = require('./planta-calendario.cjs');
 const EPOCA = '2026-11-16'; // primera jornada simulada (lunes)
 const MIN = 60000;
 
-// velocidad: bolsas/h de la línea. lote: cantidad de las órdenes.
+// velocidad: bolsas/h de la línea. lote: cantidad de las órdenes. gramos: peso neto de la bolsa.
 const LINEAS = [
   {
     clave: 'L1', puestos: ['EXT-01', 'SAZ-01', 'PES-01'], cola: 4,
     modelos: [
-      { nombre: 'Curls Maíz Salado 40g', velocidad: 5400, lote: [40000, 90000] },
-      { nombre: 'Palitos Arroz Integral 35g', velocidad: 5400, lote: [30000, 70000] },
-      { nombre: 'Aros Maíz BBQ 45g', velocidad: 5100, lote: [40000, 80000] },
-      { nombre: 'Curls Maíz BBQ 40g', velocidad: 5400, lote: [40000, 90000] },
-      { nombre: 'Extruditos Trigo Queso 40g', velocidad: 5400, lote: [40000, 60000], alergenos: true },
+      { nombre: 'Curls Maíz Salado 40g', gramos: 40, velocidad: 5400, lote: [40000, 90000] },
+      { nombre: 'Palitos Arroz Integral 35g', gramos: 35, velocidad: 5400, lote: [30000, 70000] },
+      { nombre: 'Aros Maíz BBQ 45g', gramos: 45, velocidad: 5100, lote: [40000, 80000] },
+      { nombre: 'Curls Maíz BBQ 40g', gramos: 40, velocidad: 5400, lote: [40000, 90000] },
+      { nombre: 'Extruditos Trigo Queso 40g', gramos: 40, velocidad: 5400, lote: [40000, 60000], alergenos: true },
     ],
   },
   {
     clave: 'L2', puestos: ['EXT-02', 'SAZ-02', 'PES-02'], cola: 5,
     modelos: [
-      { nombre: 'Triturados Maíz Natural 50g', velocidad: 3600, lote: [30000, 60000] },
-      { nombre: 'Triturados Maíz Chile Limón 50g', velocidad: 3600, lote: [20000, 50000] },
-      { nombre: 'Sticks Patata Fina 35g', velocidad: 3600, lote: [25000, 60000] },
-      { nombre: 'Snacks Mix Dulce Salado 60g (bolsa)', velocidad: 3000, lote: [20000, 40000] },
+      { nombre: 'Triturados Maíz Natural 50g', gramos: 50, velocidad: 3600, lote: [30000, 60000] },
+      { nombre: 'Triturados Maíz Chile Limón 50g', gramos: 50, velocidad: 3600, lote: [20000, 50000] },
+      { nombre: 'Sticks Patata Fina 35g', gramos: 35, velocidad: 3600, lote: [25000, 60000] },
+      { nombre: 'Snacks Mix Dulce Salado 60g (bolsa)', gramos: 60, velocidad: 3000, lote: [20000, 40000] },
       // Bolsa de medio kilo: 250 kg/h son 500 bolsas/h, y por eso los pedidos son cortos.
-      { nombre: 'Pellets Maíz Natural 500g (bulk)', velocidad: 500, lote: [3000, 6000] },
+      { nombre: 'Pellets Maíz Natural 500g (bulk)', gramos: 500, velocidad: 500, lote: [3000, 6000] },
     ],
   },
 ];
@@ -374,12 +374,59 @@ function crearIncidencias(paradasLargas, partes, ahora) {
     const estado = ahora >= cierre ? 'cerrado' : ahora >= i.resuelta ? 'resuelto' : ahora >= i.atendida ? 'en_progreso' : 'abierto';
     return {
       id: idDe('incidencia', i.puesto, i.creada), tipo: i.tipo, titulo: i.titulo, descripcion: i.descripcion, puesto: i.puesto,
-      ordenId: i.orden ? idDe('orden', i.orden.linea.clave, i.orden.n) : null, operario: i.operario, estado,
+      ordenId: i.orden ? idDe('orden', i.orden.linea.clave, i.orden.n) : null, lineaClave: i.orden ? i.orden.linea.clave : null, operario: i.operario, estado,
       asignada: i.tipo === 'mantenimiento' && estado !== 'abierto' ? (azar('tecnico', i.creada) < 0.5 ? 'maint01' : 'maint02') : null,
       creada: new Date(i.creada), resuelta: ahora >= i.resuelta ? new Date(i.resuelta) : null,
       actualizada: new Date(Math.min(ahora, estado === 'cerrado' ? cierre : estado === 'resuelto' ? i.resuelta : estado === 'en_progreso' ? i.atendida : i.creada)),
     };
   });
+}
+
+// Lo que pide el control de la envasadora (T-205). Las frecuencias son estimadas.
+const PLAN_CALIDAD = { cada_min: 60, repetir_min: 15, muestras: 5, controles: ['peso', 'sellado', 'fecha_lote'] };
+// Las incidencias de calidad que nacen de un control de la envasadora, y qué falla en él.
+const FALLO_DE = { [CALIDAD[1][0]]: 'peso', [CALIDAD[2][0]]: 'fecha_lote' };
+
+/**
+ * Controles de las envasadoras: al arrancar la orden, cada hora de marcha y otra vez a los
+ * 15 minutos si no sale bien. Los no conformes son los que ya cuentan las incidencias.
+ */
+function crearControles(partes, incidencias) {
+  const controles = [];
+  for (const linea of LINEAS) {
+    const puesto = linea.puestos[2];
+    const fallos = incidencias
+      .filter((i) => FALLO_DE[i.titulo] && i.lineaClave === linea.clave)
+      .map((i) => ({ t: i.creada.getTime(), control: FALLO_DE[i.titulo] }));
+    let orden = null;
+    let toca = 0;
+    let ultimo = 0;
+    for (const p of partes) {
+      if (p.puesto !== puesto || p.tipo !== 'produccion') continue;
+      if (p.orden !== orden) {
+        orden = p.orden;
+        toca = p.inicio + 4 * MIN;
+      }
+      toca = Math.max(toca, p.inicio + 2 * MIN);
+      for (;;) {
+        const fallo = fallos.find((f) => f.t > ultimo && f.t >= p.inicio && f.t <= toca);
+        const t = fallo ? fallo.t : toca;
+        if (t >= p.fin) break;
+        const g = orden.modelo.gramos;
+        const pesos = Array.from({ length: PLAN_CALIDAD.muestras }, (_, k) => Math.round(g * rango(0.987, 1.037, azar('peso', puesto, t, k)) * 10) / 10);
+        if (fallo?.control === 'peso') pesos[1] = Math.round(g * 9) / 10 - 0.3;
+        const media = pesos.reduce((a, b) => a + b, 0) / pesos.length;
+        const resultado = fallo ? 'fail' : media < g - 1e-9 ? 'conditional' : 'pass';
+        controles.push({
+          id: idDe('control', puesto, t), ordenId: idDe('orden', linea.clave, orden.n), puesto, operario: p.operario, hora: new Date(t), resultado,
+          fallo: fallo ? fallo.control : null, medidas: { pesos: pesos.map((x) => Math.round(x * 10) / 10), sellado: true, fecha_lote: fallo?.control !== 'fecha_lote' },
+        });
+        ultimo = t;
+        toca = t + (resultado === 'pass' ? PLAN_CALIDAD.cada_min : PLAN_CALIDAD.repetir_min) * MIN;
+      }
+    }
+  }
+  return controles;
 }
 
 /** Todo lo que la planta lleva hecho hasta `ahora`. */
@@ -438,7 +485,8 @@ function simularPlanta(ahoraFecha) {
     o.producido = o.cantidad;
   }
   const paradasLargas = lineas.flatMap((l) => l.paradasLargas);
-  return { ordenes, partes: filas, incidencias: crearIncidencias(paradasLargas, partes, ahora) };
+  const incidencias = crearIncidencias(paradasLargas, partes, ahora);
+  return { ordenes, partes: filas, incidencias, controles: crearControles(partes, incidencias) };
 }
 
-module.exports = { EPOCA, LINEAS, EQUIPOS, simularPlanta, idDe };
+module.exports = { EPOCA, LINEAS, EQUIPOS, PLAN_CALIDAD, simularPlanta, idDe };
