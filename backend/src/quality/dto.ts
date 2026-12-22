@@ -22,6 +22,12 @@ export const createQualityCheckSchema = z.object({
 
 export type CreateQualityCheck = z.infer<typeof createQualityCheckSchema>;
 
+/**
+ * No vale ParseUUIDPipe: exige la versión del UUID y hay puestos dados de alta con
+ * identificadores a mano (00000000-0000-0000-0000-000000000012) que se quedaban fuera.
+ */
+export const planQuerySchema = z.object({ order_id: z.string().uuid(), workstation_id: z.string().uuid() });
+
 /** El plan se guarda como JSON en el puesto: si está mal escrito, el puesto no pide controles. */
 export const planSchema = z.object({
   cada_min: z.number().int().min(5).max(1440),
