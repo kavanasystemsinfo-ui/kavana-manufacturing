@@ -52,7 +52,7 @@ Con la migración 047 aplicada:
 ```bash
 export PGHOST=... PGPASSWORD=... PGDATABASE=kavana_mes
 node scripts/preparar-planta-dos-lineas.cjs            # ritmos, plantilla y puestos; no borra nada
-node scripts/preparar-planta-dos-lineas.cjs --rehacer  # además BORRA el histórico simulado anterior (sacar copia antes)
+node scripts/preparar-planta-dos-lineas.cjs --rehacer  # además BORRA las órdenes del simulador y las pendientes viejas (sacar copia antes)
 node scripts/simulate-manufacturing-demo.cjs --todo    # carga desde el 2026-11-16
 node scripts/simulate-manufacturing-demo.cjs           # lo que lanza el cron
 ```

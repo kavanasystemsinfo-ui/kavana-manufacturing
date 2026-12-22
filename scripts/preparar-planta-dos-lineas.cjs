@@ -4,8 +4,10 @@
 //   node preparar-planta-dos-lineas.cjs             -> catálogos y plantilla; no borra nada
 //   node preparar-planta-dos-lineas.cjs --rehacer   -> además BORRA el histórico simulado anterior
 //
-// --rehacer es irreversible: antes hay que sacar una copia de la base. Quita las
-// órdenes con sus partes y las incidencias que no sean de un usuario público de la demo.
+// --rehacer es irreversible: antes hay que sacar una copia de la base. Quita las órdenes
+// del simulador y las pendientes de hace más de 3 días, con sus partes, y las incidencias
+// que no sean de un usuario público. Las órdenes cerradas a mano se quedan: de ellas
+// cuelgan los costes y los controles de calidad de la demo.
 'use strict';
 const { randomBytes, scryptSync } = require('node:crypto');
 const { getClient } = require('./db.cjs');
@@ -32,12 +34,18 @@ async function prepararPlanta(c, { rehacer = false } = {}) {
   await c.query('BEGIN');
   try {
     if (rehacer) {
-      const publicos = (await c.query('SELECT id FROM users WHERE tenant_id = $1 AND username = ANY($2)', [TENANT, PUBLICOS])).rows.map((r) => r.id);
-      hecho.partesBorrados = (await c.query(
-        `DELETE FROM production_work_blocks b USING orders o
-          WHERE b.tenant_id = $1 AND o.tenant_id = b.tenant_id AND o.id = b.order_id AND NOT (o.created_by = ANY($2::text[]))`, [TENANT, publicos])).rowCount;
-      hecho.ordenesBorradas = (await c.query('DELETE FROM orders WHERE tenant_id = $1 AND NOT (created_by = ANY($2::text[]))', [TENANT, publicos])).rowCount;
-      hecho.incidenciasBorradas = (await c.query('DELETE FROM incidencias WHERE tenant_id = $1 AND NOT (reported_by = ANY($2::uuid[]))', [TENANT, publicos])).rowCount;
+      // Los partes, y los costes si los hay, caen con su orden (ON DELETE CASCADE).
+      hecho.ordenesBorradas = (await c.query(
+        `DELETE FROM orders WHERE tenant_id = $1
+            AND (created_by = 'system' OR (status = 'pending' AND created_at < now() - interval '3 days'))`, [TENANT])).rowCount;
+      // La clave foránea de las fotos intenta vaciar también el tenant y falla: se desligan antes.
+      hecho.fotosDesligadas = (await c.query(
+        `UPDATE incidencia_uploads f SET incidencia_id = NULL FROM incidencias i, users u
+          WHERE f.tenant_id = $1 AND i.tenant_id = f.tenant_id AND i.id = f.incidencia_id
+            AND u.tenant_id = i.tenant_id AND u.id = i.reported_by AND NOT (u.username = ANY($2))`, [TENANT, PUBLICOS])).rowCount;
+      hecho.incidenciasBorradas = (await c.query(
+        `DELETE FROM incidencias i USING users u
+          WHERE i.tenant_id = $1 AND u.tenant_id = i.tenant_id AND u.id = i.reported_by AND NOT (u.username = ANY($2))`, [TENANT, PUBLICOS])).rowCount;
     }
 
     hecho.modelos = 0;

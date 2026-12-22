@@ -63,10 +63,11 @@ async function escribirPlanta(c, ahora, { todo = false } = {}) {
           AND u.tenant_id = b.tenant_id AND u.id = b.operator_id AND u.username = ANY($2) AND b.registered_at < $3`,
       [TENANT, PUBLICOS, new Date(ahora.getTime() - 86400000)],
     );
-    // Sus órdenes sin partes caducan al día.
+    // Sus órdenes sin partes caducan al día. Las de hace más de 14 días son histórico de la demo.
     const caducadas = await c.query(
       `DELETE FROM orders o USING users u
-        WHERE o.tenant_id = $1 AND u.tenant_id = o.tenant_id AND o.created_by = u.id::text AND u.username = ANY($2) AND o.created_at < $3
+        WHERE o.tenant_id = $1 AND u.tenant_id = o.tenant_id AND o.created_by = u.id::text AND u.username = ANY($2)
+          AND o.created_at < $3 AND o.created_at > $3::timestamptz - interval '14 days'
           AND NOT EXISTS (SELECT 1 FROM production_work_blocks b WHERE b.tenant_id = o.tenant_id AND b.order_id = o.id)`,
       [TENANT, PUBLICOS, new Date(ahora.getTime() - 86400000)],
     );
