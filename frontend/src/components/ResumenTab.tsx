@@ -2,10 +2,10 @@ import { useEffect, useState } from 'react';
 import { KpiCardsRow } from './KpiCardsRow.js';
 import { ProductionChart } from './ProductionChart.js';
 import { DowntimePareto } from './DowntimePareto.js';
-import { useSupervisorPanel } from '../hooks/useSupervisorPanel.js';
+import type { SupervisorPanelState } from '../hooks/useSupervisorPanel.js';
 import { rendimientoDeJornada } from '../utils/resumen-kpi.js';
 import { jornadaFabril } from '../utils/planta-calendario.js';
-import { conteosDeOrdenes } from '../utils/resumen-conteos.js';
+import { avisosDelResumen } from '../utils/avisos-resumen.js';
 import { estadoPlanta, contarIncidencias } from '../utils/estado-planta.js';
 import { usePlantOee } from '../hooks/usePlantOee.js';
 import { EstadoPlanta } from './EstadoPlanta.js';
@@ -18,26 +18,20 @@ const COLOR_NIVEL = {
   rojo: { texto: 'text-red-700', barra: 'bg-red-500' },
 } as const;
 
-export function ResumenTab() {
-  const { 
-    orders, 
-    statusCounts,
-    workstationStatus, 
-    incidencias, 
-    criticalStock, 
-    criticalStockLoading, 
-    criticalStockError,
-    activeTab,
-    setActiveTab,
-  } = useSupervisorPanel();
-  const [showAllAlerts, setShowAllAlerts] = useState(false);
-  
-  // Calculate some summary stats for the resumen tab
-  const conteos = conteosDeOrdenes(statusCounts, orders);
-  const activeWo = conteos.enProceso;
-  const completedWo = conteos.completadas;
-  const pendingWo = conteos.pendientes;
-  const cancelledWo = conteos.canceladas;
+interface Props {
+  /** El estado del panel: el Resumen no abre el suyo, para no duplicar cargas ni parar el refresco al salir. */
+  panel: SupervisorPanelState;
+}
+
+export function ResumenTab({ panel }: Props) {
+  const {
+    workstationStatus, incidencias, incidenciasLoading, incidenciasError,
+    criticalStock, criticalStockLoading, criticalStockError, setActiveTab,
+  } = panel;
+
+  const avisos = avisosDelResumen({ puestos: workstationStatus, incidencias, stock: criticalStock });
+  const comprobando = incidenciasLoading || criticalStockLoading;
+  const sinComprobar = [incidenciasError && 'las incidencias', criticalStockError && 'el stock'].filter(Boolean).join(' ni ');
 
   // Lo producido en la jornada frente a lo que tocaba a esta hora. Sale de la misma
   // serie que la gráfica diaria, así que las dos tarjetas dicen lo mismo.
@@ -81,25 +75,50 @@ export function ResumenTab() {
       {/* Cómo va la planta, en una frase */}
       <EstadoPlanta estado={estado} />
 
-      {/* KPI Cards Row */}
-      <KpiCardsRow />
-      
-      {/* Main content grid */}
-      <div className="grid gap-6 md:grid-cols-2 lg:grid-cols-3">
-        {/* Production Chart */}
-        <div data-tour-step="resumen-produccion" className="col-span-1 md:col-span-1 lg:col-span-1">
-          <ProductionChart />
-        </div>
-        
-        {/* Downtime Pareto */}
-        <div data-tour-step="resumen-paradas" className="col-span-1 md:col-span-1 lg:col-span-1">
-          <DowntimePareto />
-        </div>
-        
-        {/* Today's Performance */}
-        <div className="col-span-1 md:col-span-1 lg:col-span-1">
-          <div data-tour-step="resumen-rendimiento-dia" className="rounded-lg border border-slate-200 bg-white p-4 shadow-sm">
-            <div className="flex justify-between items-start mb-3">
+      <div className="grid gap-6 lg:grid-cols-2">
+        <section
+          data-tour-step="resumen-avisos"
+          aria-labelledby="titulo-avisos"
+          className="min-w-0 rounded-lg border border-slate-200 bg-white p-4 shadow-sm"
+        >
+          <h3 id="titulo-avisos" className="mb-3 text-lg font-semibold text-slate-900">Qué necesita atención</h3>
+          <ul className="space-y-3">
+            {avisos.map((aviso) => (
+              <li
+                key={aviso.id}
+                className={`flex flex-wrap items-center justify-between gap-3 rounded-lg border p-3 ${
+                  aviso.nivel === 'rojo' ? 'border-red-200 bg-red-50' : 'border-amber-200 bg-amber-50'
+                }`}
+              >
+                <div className="min-w-0 flex-1 basis-48">
+                  <p className={`font-semibold ${aviso.nivel === 'rojo' ? 'text-red-800' : 'text-amber-800'}`}>{aviso.titulo}</p>
+                  <p className="break-words text-sm text-slate-700">{aviso.detalle}</p>
+                </div>
+                {aviso.ir && (
+                  <button
+                    type="button"
+                    onClick={() => setActiveTab(aviso.ir!.pestana)}
+                    className="min-h-[44px] rounded-md border border-slate-300 bg-white px-4 text-sm font-semibold text-slate-700 hover:bg-slate-100"
+                  >
+                    {aviso.ir.texto}
+                  </button>
+                )}
+              </li>
+            ))}
+          </ul>
+          {sinComprobar ? (
+            <p className="mt-3 text-sm text-red-700">No se han podido comprobar {sinComprobar}.</p>
+          ) : avisos.length === 0 && (
+            <p className="text-sm text-slate-600">
+              {comprobando ? 'Comprobando…' : 'Nada pendiente: ningún puesto detenido, sin incidencias abiertas y materiales por encima del mínimo.'}
+            </p>
+          )}
+        </section>
+
+        {/* Lo producido hoy frente a lo que tocaba */}
+        <div className="min-w-0">
+          <div data-tour-step="resumen-rendimiento-dia" className="h-full rounded-lg border border-slate-200 bg-white p-4 shadow-sm">
+            <div className="mb-3 flex flex-wrap items-baseline justify-between gap-x-3">
               <h3 className="text-lg font-semibold text-slate-900">
                 Rendimiento del Día
               </h3>
@@ -140,42 +159,30 @@ export function ResumenTab() {
                 )}
               </div>
             </div>
-            
-            {/* Orders by status */}
-            <div className="mt-4">
-              <p className="text-sm font-medium text-slate-700 mb-1">Órdenes por estado</p>
-              <div className="grid grid-cols-2 gap-2 text-sm">
-                <div className="flex items-center gap-2 p-2 rounded-lg bg-slate-50">
-                  <div className="w-2 h-2 bg-green-500 rounded" />
-                  <span>Completadas: {completedWo}</span>
-                </div>
-                <div className="flex items-center gap-2 p-2 rounded-lg bg-slate-50">
-                  <div className="w-2 h-2 bg-amber-500 rounded" />
-                  <span>En proceso: {activeWo}</span>
-                </div>
-                <div className="flex items-center gap-2 p-2 rounded-lg bg-slate-50">
-                  <div className="w-2 h-2 bg-blue-500 rounded" />
-                  <span>Pendientes: {pendingWo}</span>
-                </div>
-                <div className="flex items-center gap-2 p-2 rounded-lg bg-slate-50">
-                  <div className="w-2 h-2 bg-red-500 rounded" />
-                  <span>Canceladas: {cancelledWo}</span>
-                </div>
-              </div>
-            </div>
           </div>
         </div>
-        
-        {/* OEE Trend Mini */}
-        <div className="col-span-1 md:col-span-2 lg:col-span-1">
+      </div>
+
+      <KpiCardsRow panel={panel} plantOee={plantOee} />
+
+      <h3 className="text-lg font-semibold text-slate-900">Tendencias</h3>
+      <div className="grid gap-6 md:grid-cols-2 xl:grid-cols-3">
+        <div data-tour-step="resumen-produccion" className="min-w-0">
+          <ProductionChart />
+        </div>
+        <div data-tour-step="resumen-paradas" className="min-w-0">
+          <DowntimePareto />
+        </div>
+        {/* OEE de la última semana */}
+        <div className="min-w-0 md:col-span-2 xl:col-span-1">
           <div data-tour-step="resumen-tendencia" className="rounded-lg border border-slate-200 bg-white p-4 shadow-sm">
-            <div className="flex justify-between items-start mb-3">
+            <div className="mb-3 flex flex-wrap items-baseline justify-between gap-x-3">
               <h3 className="text-lg font-semibold text-slate-900">
                 Eficiencia de la planta (OEE), última semana
               </h3>
               <div className="text-sm text-slate-500">
                 {oeePromedio !== null
-                  ? `Promedio: ${oeePromedio.toFixed(1)}%`
+                  ? `Promedio: ${oeePromedio.toLocaleString('es-ES', { minimumFractionDigits: 1, maximumFractionDigits: 1 })} %`
                   : oeeCargando ? 'Cargando…' : 'Sin datos'}
               </div>
             </div>
@@ -247,145 +254,6 @@ export function ResumenTab() {
                 </div>
               </>
             )}
-          </div>
-        </div>
-        
-        {/* Alertas y Notificaciones */}
-        <div className="col-span-1 md:col-span-2 lg:col-span-1">
-          <div className="rounded-lg border border-slate-200 bg-white p-4 shadow-sm">
-            <div className="flex justify-between items-start mb-4">
-              <h3 className="text-lg font-semibold text-slate-900">
-                Alertas y Notificaciones
-              </h3>
-              <button 
-                className="text-sm text-orange-800 hover:text-orange-900"
-                onClick={() => setShowAllAlerts(true)}
-              >
-                Ver todas
-              </button>
-            </div>
-            
-            {/* Alertas críticas */}
-            <div className="space-y-3">
-              {/* Workstation down: el semáforo que deriva el backend es
-                  state ('running' | 'stopped' | 'idle'); status solo dice si
-                  el puesto está activo de alta, así que con status no había
-                  forma de acertar y la alerta nunca salía. */}
-              {workstationStatus.some(ws => ws.state === 'stopped') && (
-                <div className="p-3 rounded-lg border-l-4 border-red-500 bg-red-50">
-                  <div className="flex items-start gap-3">
-                    <div className="flex-shrink-0">
-                      <div className="w-3 h-3 bg-red-500 rounded-full flex items-center justify-center text-white text-xs">
-                        !
-                      </div>
-                    </div>
-                    <div className="flex-1 min-w-0">
-                      <p className="font-medium text-red-700">Puesto detenido</p>
-                      <p className="text-sm text-red-700">
-                        {workstationStatus
-                          .filter(ws => ws.state === 'stopped')
-                          .map(ws => ws.name)
-                          .join(', ')}
-                      </p>
-                    </div>
-                  </div>
-                </div>
-              )}
-              
-              {/* Quality issues */}
-              {incidencias.some(inc => inc.type === 'calidad' && inc.status === 'abierto') && (
-                <div className="p-3 rounded-lg border-l-4 border-amber-500 bg-amber-50">
-                  <div className="flex items-start gap-3">
-                    <div className="flex-shrink-0">
-                      <div className="w-3 h-3 bg-amber-700 rounded-full flex items-center justify-center text-white text-xs">
-                        !
-                      </div>
-                    </div>
-                    <div className="flex-1 min-w-0">
-                      <p className="font-medium text-amber-700">Problemas de calidad</p>
-                      <p className="text-sm text-amber-700">
-                        {incidencias
-                          .filter(inc => inc.type === 'calidad' && inc.status === 'abierto')
-                          .length} incidencias de calidad abiertas
-                      </p>
-                    </div>
-                  </div>
-                </div>
-              )}
-              
-              {/* Low stock alert (real) */}
-              {criticalStockLoading ? (
-                <div className="p-3 rounded-lg border-l-4 border-green-500 bg-green-50">
-                  <div className="flex items-start gap-3">
-                    <div className="w-3 h-3 bg-green-700 rounded-full flex items-center justify-center text-white text-xs">
-                      !
-                    </div>
-                  </div>
-                  <div className="flex-1 min-w-0">
-                    <p className="font-medium text-green-700">Stock crítico</p>
-                    <p className="text-sm text-green-700">Cargando...</p>
-                  </div>
-                </div>
-              ) : criticalStockError ? (
-                <div className="p-3 rounded-lg border-l-4 border-green-500 bg-green-50">
-                  <div className="flex items-start gap-3">
-                    <div className="w-3 h-3 bg-green-700 rounded-full flex items-center justify-center text-white text-xs">
-                      !
-                    </div>
-                  </div>
-                  <div className="flex-1 min-w-0">
-                    <p className="font-medium text-green-700">Stock crítico</p>
-                    <p className="text-sm text-red-700">Error al cargar stock</p>
-                  </div>
-                </div>
-              ) : (
-                <div className="p-3 rounded-lg border-l-4 border-green-500 bg-green-50">
-                  <div className="flex items-start gap-3">
-                    <div className="w-3 h-3 bg-green-700 rounded-full flex items-center justify-center text-white text-xs">
-                      !
-                    </div>
-                  </div>
-                  <div className="flex-1 min-w-0">
-                    <p className="font-medium text-green-700">Stock crítico</p>
-                    <p className="text-sm text-green-700">
-                      Materiales bajo mínimo: {criticalStock.length} referencias
-                      {criticalStock.length > 0 && (
-                        <span className="block mt-1 text-xs">
-                          {criticalStock.map(m => `${m.code}: ${m.current_stock} ${m.unit}`).join(', ')}
-                        </span>
-                      )}
-                    </p>
-                  </div>
-                </div>
-              )}
-            </div>
-            
-            {/* Quick actions */}
-            <div className="mt-4 pt-3 border-t border-slate-200">
-              <p className="text-sm font-medium text-slate-700 mb-2">Acciones rápidas</p>
-              <div className="space-y-2">
-                <button
-                  className="w-full flex items-center justify-start px-3 py-2 rounded-lg border border-slate-200 bg-slate-50 text-left text-sm hover:bg-slate-100"
-                  disabled
-                  title="Requiere módulo de reportes (pendiente)"
-                >
-                  📊 Ver reporte de producción
-                </button>
-                <button
-                  className="w-full flex items-center justify-start px-3 py-2 rounded-lg border border-slate-200 bg-slate-50 text-left text-sm hover:bg-slate-100"
-                  disabled
-                  title="Requiere módulo CMMS (pendiente)"
-                >
-                  ⏱️ Programar mantenimiento
-                </button>
-                <button
-                  className="w-full flex items-center justify-start px-3 py-2 rounded-lg border border-slate-200 bg-slate-50 text-left text-sm hover:bg-slate-100"
-                  onClick={() => setActiveTab('incidencias')}
-                >
-                  📋 Revisar pendientes de calidad
-                </button>
-              </div>
-            </div>
           </div>
         </div>
       </div>

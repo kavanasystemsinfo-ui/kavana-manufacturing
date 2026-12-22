@@ -6,10 +6,10 @@ export type PestanaTour = 'resumen' | 'live' | 'oee' | 'workstations' | 'inciden
 export const RUTA_TOUR: ReadonlyArray<{ clave: PestanaTour; nombre: string }> = [
   { clave: 'resumen', nombre: 'Resumen' },
   { clave: 'live', nombre: 'Línea en vivo' },
-  { clave: 'oee', nombre: 'Rendimiento (OEE)' },
   { clave: 'workstations', nombre: 'Puestos' },
-  { clave: 'incidencias', nombre: 'Incidencias' },
   { clave: 'orders', nombre: 'Órdenes' },
+  { clave: 'incidencias', nombre: 'Incidencias' },
+  { clave: 'oee', nombre: 'Rendimiento (OEE)' },
 ];
 
 const ANCLA_DE_PESTANA: Record<PestanaTour, string> = {
@@ -76,7 +76,7 @@ export function toursSupervisor(irA: (pestana: PestanaTour) => void): Record<Pes
         anchor: 'tabs',
         title: 'Seis pestañas',
         content:
-          'Resumen, Línea en vivo, Rendimiento (OEE), Puestos, Incidencias y Órdenes. Te guiaré sobre ellas más adelante.',
+          'Van por secciones. Ahora: Resumen, Línea en vivo y Puestos. Gestionar: Órdenes e Incidencias. Analizar: Rendimiento (OEE). Te guiaré sobre ellas más adelante.',
       },
       {
         id: 'resumen-estado',
@@ -86,11 +86,25 @@ export function toursSupervisor(irA: (pestana: PestanaTour) => void): Record<Pes
           'Una frase y tres cifras: el rendimiento (OEE) frente al objetivo del 85 %, el cumplimiento del objetivo de producción y las incidencias bloqueantes.\nVerde, ámbar o rojo según lo lejos que estés.',
       },
       {
+        id: 'resumen-avisos',
+        anchor: 'resumen-avisos',
+        title: 'Qué necesita atención',
+        content:
+          'Lo que hay que mirar ahora: puestos detenidos, incidencias sin resolver y materiales bajo mínimo. El botón de cada aviso abre su pestaña.',
+      },
+      {
+        id: 'resumen-rendimiento',
+        anchor: 'resumen-rendimiento-dia',
+        title: 'Rendimiento del día',
+        content:
+          'El objetivo del día frente a lo producido, con la barra de cumplimiento.\nEl día cuenta desde las 22:00 de la tarde anterior, cuando empieza la jornada de planta.',
+      },
+      {
         id: 'resumen-tarjetas',
         anchor: 'resumen-kpis',
-        title: 'Órdenes e incidencias de un vistazo',
+        title: 'Las cifras, de un vistazo',
         content:
-          'Cuántas órdenes hay en total, en marcha, completadas y canceladas, y cuántas incidencias siguen abiertas. Las de órdenes ajustan el filtro de la pestaña Órdenes.',
+          'Órdenes en marcha, pendientes, completadas y canceladas, incidencias sin resolver y OEE. Pulsa una y se abre su detalle.',
       },
       {
         id: 'resumen-produccion',
@@ -105,13 +119,6 @@ export function toursSupervisor(irA: (pestana: PestanaTour) => void): Record<Pes
         title: 'Por qué se para la planta',
         content:
           'Las causas de parada ordenadas de más a menos tiempo perdido, con el porcentaje acumulado. Sirve para atacar primero lo que más tiempo se lleva.',
-      },
-      {
-        id: 'resumen-rendimiento',
-        anchor: 'resumen-rendimiento-dia',
-        title: 'Rendimiento del día',
-        content:
-          'El objetivo del día frente a lo producido, con la barra de cumplimiento y cuántas órdenes hay en cada estado.\nEl día cuenta desde las 22:00 de la tarde anterior, cuando empieza la jornada de planta.',
       },
       {
         id: 'resumen-tendencia',
@@ -197,7 +204,12 @@ export function toursSupervisor(irA: (pestana: PestanaTour) => void): Record<Pes
         title: 'Detalle por puesto',
         content: 'La tabla con las cifras de cada puesto, para comparar uno con otro.',
       },
-      preguntaSiguiente('oee'),
+      {
+        id: 'fin',
+        anchor: 'header-tour',
+        title: 'Has visto las seis pestañas',
+        content: 'Cuando quieras repasar una, pulsa este botón en esa pestaña y se abre su tour.',
+      },
     ],
     workstations: [
       {
@@ -253,12 +265,7 @@ export function toursSupervisor(irA: (pestana: PestanaTour) => void): Record<Pes
         title: 'Crear una orden nueva',
         content: 'Para añadir una orden, usa + Nueva Orden. Aparece en el tablero y en el panel del operario del puesto.',
       },
-      {
-        id: 'fin',
-        anchor: 'header-tour',
-        title: 'Has visto las seis pestañas',
-        content: 'Cuando quieras repasar una, pulsa este botón en esa pestaña y se abre su tour.',
-      },
+      preguntaSiguiente('orders'),
     ],
   };
 }

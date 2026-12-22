@@ -89,7 +89,7 @@ export function WorkstationsTab({ isClassic }: Props) {
 
       {loading ? <div className={loadingCls}>Cargando...</div> : (
         <div className={tableBg}>
-          <table className="w-full">
+          <table className="tabla-fichas w-full">
             <thead>
               <tr className={isClassic ? '' : 'border-b border-gray-700 text-left text-sm text-gray-400'}>
                 <th className={th}>Nombre</th>
@@ -103,9 +103,9 @@ export function WorkstationsTab({ isClassic }: Props) {
                 <tr key={s.id} className={isClassic ? 'hover:bg-gray-50 transition-colors' : 'hover:bg-gray-700/30 transition-colors'}>
                   {editing === s.id ? (
                     <>
-                      <td className={td}><input defaultValue={s.name} onChange={(e) => setForm({ ...form, name: e.target.value })} className={inp} /></td>
-                      <td className={td}><select defaultValue={s.status} onChange={(e) => setForm({ ...form, status: e.target.value as 'active' | 'inactive' })} className={sel}><option value="active">Activo</option><option value="inactive">Inactivo</option></select></td>
-                      <td className={`${td} text-gray-400`}>—</td>
+                      <td data-label="Nombre" className={td}><input defaultValue={s.name} onChange={(e) => setForm({ ...form, name: e.target.value })} className={inp} /></td>
+                      <td data-label="Estado" className={td}><select defaultValue={s.status} onChange={(e) => setForm({ ...form, status: e.target.value as 'active' | 'inactive' })} className={sel}><option value="active">Activo</option><option value="inactive">Inactivo</option></select></td>
+                      <td data-label="Creado" className={`${td} text-gray-400`}>—</td>
                       <td className={`${td} text-right space-x-1`}>
                         <button onClick={() => handleUpdate(s.id)} className={btnSuccess}>Guardar</button>
                         <button onClick={() => setEditing(null)} className={btnGhost}>Cancelar</button>
@@ -113,9 +113,9 @@ export function WorkstationsTab({ isClassic }: Props) {
                     </>
                   ) : (
                     <>
-                      <td className={`${td} font-medium`}>{s.name}</td>
-                      <td className={td}><span className={statusBadge(s.status)}>{s.status === 'active' ? 'Activo' : 'Inactivo'}</span></td>
-                      <td className={`${td} text-gray-400`}>{new Date(s.created_at).toLocaleDateString()}</td>
+                      <td data-label="Nombre" className={`${td} font-medium`}>{s.name}</td>
+                      <td data-label="Estado" className={td}><span className={statusBadge(s.status)}>{s.status === 'active' ? 'Activo' : 'Inactivo'}</span></td>
+                      <td data-label="Creado" className={`${td} text-gray-400`}>{new Date(s.created_at).toLocaleDateString()}</td>
                       <td className={`${td} text-right space-x-1`}>
                         <button onClick={() => { setEditing(s.id); setForm({ name: s.name, status: s.status }); }} className={btnGhost}>Editar</button>
                         <button onClick={() => handleDelete(s.id)} className={btnDanger}>Eliminar</button>

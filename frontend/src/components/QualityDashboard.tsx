@@ -217,7 +217,7 @@ export function QualityDashboard() {
       </div>
 
       <div className={`rounded-xl border overflow-hidden ${isClassic ? 'bg-white border-gray-200' : 'bg-gray-800/60 border-gray-700'}`}>
-        <table className="w-full">
+        <table className="tabla-fichas w-full">
           <thead>
             <tr className={`${isClassic ? 'bg-gray-50 border-b border-gray-200' : 'bg-gray-900/50 border-b border-gray-700'}`}>
               <th className={`px-4 py-3 text-left text-xs font-semibold uppercase tracking-wider ${isClassic ? 'text-gray-500' : 'text-gray-400'}`}>Puesto</th>
@@ -231,16 +231,16 @@ export function QualityDashboard() {
           <tbody>
             {checks.map((c) => (
               <tr key={c.id} className={`border-b ${isClassic ? 'border-gray-100 hover:bg-gray-50' : 'border-gray-700/50 hover:bg-gray-700/30'}`}>
-                <td className={`px-4 py-3 text-sm ${isClassic ? 'text-gray-800' : 'text-gray-200'}`}>{getWsName(c.workstation_id)}</td>
-                <td className="px-4 py-3">
+                <td data-label="Puesto" className={`px-4 py-3 text-sm ${isClassic ? 'text-gray-800' : 'text-gray-200'}`}>{getWsName(c.workstation_id)}</td>
+                <td data-label="Resultado" className="px-4 py-3">
                   <span className={`inline-flex px-2 py-0.5 rounded-full text-xs font-medium ${
                     c.result === 'pass' ? 'bg-green-100 text-green-800' : c.result === 'fail' ? 'bg-red-100 text-red-800' : 'bg-amber-100 text-amber-800'
                   }`}>{RESULTADO[c.result]}</span>
                 </td>
-                <td className={`px-4 py-3 text-sm ${isClassic ? 'text-gray-800' : 'text-gray-200'}`}>{c.defect_count}</td>
-                <td className={`px-4 py-3 text-sm ${isClassic ? 'text-gray-500' : 'text-gray-400'}`}>{tipoLegible(c.defect_type)}</td>
-                <td className={`px-4 py-3 text-sm ${isClassic ? 'text-gray-500' : 'text-gray-400'}`}>{c.measurements?.pesos?.map(gramos).join(' · ')}</td>
-                <td className={`px-4 py-3 text-sm ${isClassic ? 'text-gray-500' : 'text-gray-400'}`}>{new Date(c.checked_at).toLocaleString('es-ES')}</td>
+                <td data-label="Defectos" className={`px-4 py-3 text-sm ${isClassic ? 'text-gray-800' : 'text-gray-200'}`}>{c.defect_count}</td>
+                <td data-label="Tipo" className={`px-4 py-3 text-sm ${isClassic ? 'text-gray-500' : 'text-gray-400'}`}>{tipoLegible(c.defect_type)}</td>
+                <td data-label="Pesos" className={`px-4 py-3 text-sm ${isClassic ? 'text-gray-500' : 'text-gray-400'}`}>{c.measurements?.pesos?.map(gramos).join(' · ')}</td>
+                <td data-label="Fecha" className={`px-4 py-3 text-sm ${isClassic ? 'text-gray-500' : 'text-gray-400'}`}>{new Date(c.checked_at).toLocaleString('es-ES')}</td>
               </tr>
             ))}
             {checks.length === 0 && (

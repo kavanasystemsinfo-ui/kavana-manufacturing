@@ -1,133 +1,76 @@
-import { useSupervisorPanel } from '../hooks/useSupervisorPanel.js';
-import { usePlantOee } from '../hooks/usePlantOee.js';
+import type { SupervisorPanelState, SupervisorTab } from '../hooks/useSupervisorPanel.js';
 import { contarIncidencias } from '../utils/estado-planta.js';
 import { conteosDeOrdenes } from '../utils/resumen-conteos.js';
 
-interface KpiCard {
-  label: string;
-  value: string | number;
-  subtext?: string;
-  trend?: 'up' | 'down' | 'neutral';
-  trendValue?: number;
-  onClick?: () => void;
-  color?: 'default' | 'success' | 'warning' | 'error' | 'info';
+interface Props {
+  panel: Pick<
+    SupervisorPanelState,
+    'orders' | 'statusCounts' | 'incidencias' | 'incidenciasLoading' | 'incidenciasError' | 'setFilters' | 'setActiveTab'
+  >;
+  /** OEE de planta de hoy; null si aún no hay partes (se enseña un guion, nunca un número inventado). */
+  plantOee: number | null;
 }
 
-export function KpiCardsRow() {
-  const {
-    orders,
-    statusCounts,
-    incidencias,
-    incidenciasLoading,
-    incidenciasError,
-    filters,
-    setFilters,
-  } = useSupervisorPanel();
+interface Tarjeta {
+  titulo: string;
+  valor: string | number;
+  nota: string;
+  ayuda: string;
+  alerta?: boolean;
+  abrir: () => void;
+}
 
-  // Calculate KPI values
-  const conteos = conteosDeOrdenes(statusCounts, orders);
-  const totalWo = conteos.total;
-  const activeWo = conteos.enProceso;
-  const completedWo = conteos.completadas;
-  const blockedWo = conteos.canceladas;
-  
-  // Incidencias: abiertas = sin resolver; bloqueantes = abiertas de mantenimiento o seguridad.
-  const { abiertas: openIssues, bloqueantes: blockingIssues } = contarIncidencias(
-    incidenciasLoading || incidenciasError ? [] : incidencias,
-  );
+/** Cifras del día. Cada una abre la pestaña donde se ve el detalle, ya filtrada. */
+export function KpiCardsRow({ panel, plantOee }: Props) {
+  const conteos = conteosDeOrdenes(panel.statusCounts, panel.orders);
+  const sinIncidencias = panel.incidenciasLoading || Boolean(panel.incidenciasError);
+  const { abiertas } = contarIncidencias(panel.incidencias);
 
-  // OEE de planta hoy (sin datos: guion, nunca un número inventado).
-  const plantOee = usePlantOee();
+  const irA = (pestana: SupervisorTab) => () => panel.setActiveTab(pestana);
+  const verOrdenes = (estado: string) => () => {
+    panel.setFilters({ status: [estado] } as Parameters<SupervisorPanelState['setFilters']>[0]);
+    panel.setActiveTab('orders');
+  };
+
+  const tarjetas: Tarjeta[] = [
+    { titulo: 'En marcha', valor: conteos.enProceso, nota: 'Fabricándose ahora', ayuda: 'Órdenes que se están fabricando ahora mismo.', abrir: verOrdenes('in_progress') },
+    { titulo: 'Pendientes', valor: conteos.pendientes, nota: 'Por empezar', ayuda: 'Órdenes creadas que todavía no han empezado.', abrir: verOrdenes('pending') },
+    { titulo: 'Completadas', valor: conteos.completadas, nota: 'Todo el histórico', ayuda: 'Órdenes ya terminadas, de todo el histórico.', abrir: verOrdenes('completed') },
+    { titulo: 'Canceladas', valor: conteos.canceladas, nota: 'Todo el histórico', ayuda: 'Órdenes que se anularon antes de terminarse.', abrir: verOrdenes('cancelled') },
+    {
+      titulo: 'Incidencias',
+      valor: sinIncidencias ? '—' : abiertas,
+      nota: 'Sin resolver',
+      ayuda: 'Incidencias de calidad, mantenimiento o seguridad que siguen sin resolverse.',
+      alerta: !sinIncidencias && abiertas > 0,
+      abrir: irA('incidencias'),
+    },
+    {
+      titulo: 'Eficiencia (OEE)',
+      valor: plantOee === null ? '—' : `${plantOee.toLocaleString('es-ES', { minimumFractionDigits: 1, maximumFractionDigits: 1 })} %`,
+      nota: plantOee === null ? 'Sin datos hoy' : 'De la planta, hoy',
+      ayuda: 'OEE: qué parte del tiempo y de la capacidad de la planta se convierte en producto bueno. Resulta de disponibilidad × rendimiento × calidad. Objetivo: 85 %.',
+      abrir: irA('oee'),
+    },
+  ];
 
   return (
-    <div data-tour-step="resumen-kpis" className="mb-4 flex gap-1 overflow-x-auto rounded-lg border border-slate-200 bg-white p-1 shadow-sm">
-      <button
-        title="Todas las órdenes de producción registradas: pendientes, en marcha, completadas y canceladas."
-        onClick={() => {
-          setFilters({ ...filters, status: [] });
-        }}
-        className={`min-h-[64px] flex-1 whitespace-nowrap rounded-md px-4 py-2 text-sm font-medium transition ${filters.status.length === 0 ? 'bg-kavana-orange text-white' : 'text-slate-600 hover:bg-slate-100'}`}
-      >
-        Órdenes
-        <div className="text-2xl font-bold mt-1">{totalWo}</div>
-        <div className="text-xs">En total</div>
-      </button>
-      
-      <button
-        title="Órdenes que se están fabricando ahora mismo."
-        onClick={() => {
-          setFilters({ ...filters, status: ['in_progress'] });
-        }}
-        className={`min-h-[64px] flex-1 whitespace-nowrap rounded-md px-4 py-2 text-sm font-medium transition ${filters.status.includes('in_progress') ? 'bg-kavana-orange text-white' : 'text-slate-600 hover:bg-slate-100'}`}
-      >
-        En marcha
-        <div className="text-2xl font-bold mt-1">{activeWo}</div>
-        <div className="text-xs">Fabricándose ahora</div>
-      </button>
-      
-      <button
-        title="Órdenes ya terminadas, de todo el histórico."
-        onClick={() => {
-          setFilters({ ...filters, status: ['completed'] });
-        }}
-        className={`min-h-[64px] flex-1 whitespace-nowrap rounded-md px-4 py-2 text-sm font-medium transition ${filters.status.includes('completed') ? 'bg-kavana-orange text-white' : 'text-slate-600 hover:bg-slate-100'}`}
-      >
-        Completadas
-        <div className="text-2xl font-bold mt-1">{completedWo}</div>
-        <div className="text-xs">Ya terminadas</div>
-      </button>
-      
-      <button
-        title="Órdenes que se anularon antes de terminarse."
-        onClick={() => {
-          setFilters({ ...filters, status: ['cancelled'] });
-        }}
-        className={`min-h-[64px] flex-1 whitespace-nowrap rounded-md px-4 py-2 text-sm font-medium transition ${filters.status.includes('cancelled') ? 'bg-kavana-orange text-white' : 'text-slate-600 hover:bg-slate-100'}`}
-      >
-        Canceladas
-        <div className="text-2xl font-bold mt-1">{blockedWo}</div>
-        <div className="text-xs">Anuladas</div>
-      </button>
-      
-      <button
-        title="Incidencias de calidad, mantenimiento o seguridad que siguen sin resolverse."
-        onClick={() => {
-          // Filter for open issues
-        }}
-        className={`min-h-[64px] flex-1 whitespace-nowrap rounded-md px-4 py-2 text-sm font-medium transition bg-red-600 text-white hover:bg-red-700`}
-      >
-        Incidencias abiertas
-        <div className="text-2xl font-bold mt-1">{openIssues}</div>
-        <div className="text-xs">Sin resolver</div>
-      </button>
-      
-      <button
-        title="Incidencias abiertas de mantenimiento o seguridad: pueden parar o poner en riesgo la producción."
-        onClick={() => {
-          // Filter for blocking issues
-        }}
-        className={`min-h-[64px] flex-1 whitespace-nowrap rounded-md px-4 py-2 text-sm font-medium transition bg-red-700 text-white hover:bg-red-800`}
-      >
-        Incidencias bloqueantes
-        <div className="text-2xl font-bold mt-1">{blockingIssues}</div>
-        <div className="text-xs">Urgentes</div>
-      </button>
-      
-      <button
-        title="OEE: qué parte del tiempo y de la capacidad de la planta se convierte en producto bueno. Resulta de disponibilidad × rendimiento × calidad. Objetivo: 85 %."
-        onClick={() => {
-          // Show OEE detail
-        }}
-        className={`min-h-[64px] flex-1 whitespace-nowrap rounded-md px-4 py-2 text-sm font-medium transition bg-indigo-600 text-white hover:bg-indigo-700`}
-      >
-        Eficiencia (OEE)
-        <div className="text-2xl font-bold mt-1">
-          {plantOee === null ? '—' : `${plantOee.toFixed(1)}%`}
-        </div>
-        <div className="text-xs">
-          {plantOee === null ? 'Sin datos hoy' : 'De la planta, hoy'}
-        </div>
-      </button>
+    <div data-tour-step="resumen-kpis" className="grid grid-cols-2 gap-3 sm:grid-cols-3 xl:grid-cols-6">
+      {tarjetas.map((t) => (
+        <button
+          key={t.titulo}
+          type="button"
+          title={t.ayuda}
+          onClick={t.abrir}
+          className={`min-h-[64px] rounded-lg border bg-white px-4 py-3 text-left shadow-sm transition hover:border-kavana-orange ${
+            t.alerta ? 'border-red-300' : 'border-slate-200'
+          }`}
+        >
+          <span className="block text-sm font-medium text-slate-600">{t.titulo}</span>
+          <span className={`mt-1 block text-2xl font-bold ${t.alerta ? 'text-red-700' : 'text-slate-900'}`}>{t.valor}</span>
+          <span className="block text-xs text-slate-500">{t.nota}</span>
+        </button>
+      ))}
     </div>
   );
 }

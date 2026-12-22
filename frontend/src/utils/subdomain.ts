@@ -34,7 +34,7 @@ export function getTenantFromUrl(): string | null {
   const match = path.match(/^\/([a-zA-Z0-9_-]+)(\/|$)/);
   if (match) {
     const segment = match[1];
-    const reserved = ['admin', 'global-admin', 'supervisor', 'operator', 'health', 'api'];
+    const reserved = ['admin', 'login', 'global-admin', 'supervisor', 'operator', 'health', 'api'];
     if (!reserved.includes(segment)) {
       return segment;
     }

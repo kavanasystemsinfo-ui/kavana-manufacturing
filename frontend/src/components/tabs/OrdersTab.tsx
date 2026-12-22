@@ -6,10 +6,13 @@ import { ORDERS_HELP } from '../../help-content.js';
 
 interface Props { isClassic?: boolean; }
 
+const PAGINA = 50;
+
 export function OrdersTab({ isClassic }: Props) {
   const [orders, setOrders] = useState<Order[]>([]);
   const [modelos, setModelos] = useState<Record<string, string>>({});
   const [puestos, setPuestos] = useState<Record<string, string>>({});
+  const [visibles, setVisibles] = useState(PAGINA);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
@@ -48,7 +51,7 @@ export function OrdersTab({ isClassic }: Props) {
       ) : (
         <div className={`${tableBg} rounded-xl ${tableBorder} ${isClassic ? '' : 'overflow-hidden'}`}>
           <div className={isClassic ? 'overflow-x-auto' : ''}>
-            <table className="w-full">
+            <table className="tabla-fichas w-full">
               <thead>
                 <tr className={isClassic ? '' : 'border-b border-gray-700 text-left text-sm text-gray-400'}>
                   <th className={th}>Orden</th>
@@ -60,14 +63,14 @@ export function OrdersTab({ isClassic }: Props) {
                 </tr>
               </thead>
               <tbody>
-                {orders.map((o) => (
+                {orders.slice(0, visibles).map((o) => (
                   <tr key={o.id} className={isClassic ? 'hover:bg-gray-50 transition-colors' : 'hover:bg-gray-700/30 transition-colors'}>
-                    <td className={`${td} font-medium`}>{o.code || 'Sin número'}</td>
-                    <td className={td}>{modelos[o.model_id] ?? ''}</td>
-                    <td className={td}>{puestos[o.workstation_id] ?? ''}</td>
-                    <td className={td}><span className={statusBadge(o.status)}>{({ pending: 'Pendiente', in_progress: 'En Progreso', completed: 'Completada', cancelled: 'Cancelada' } as any)[o.status]}</span></td>
-                    <td className={td}>{o.quantity.toLocaleString('es-ES')}</td>
-                    <td className={`${td} text-gray-400`}>{new Date(o.created_at).toLocaleDateString('es-ES')}</td>
+                    <td data-label="Orden" className={`${td} font-medium`}>{o.code || 'Sin número'}</td>
+                    <td data-label="Producto" className={td}>{modelos[o.model_id] ?? ''}</td>
+                    <td data-label="Puesto" className={td}>{puestos[o.workstation_id] ?? ''}</td>
+                    <td data-label="Estado" className={td}><span className={statusBadge(o.status)}>{({ pending: 'Pendiente', in_progress: 'En Progreso', completed: 'Completada', cancelled: 'Cancelada' } as any)[o.status]}</span></td>
+                    <td data-label="Cantidad" className={td}>{o.quantity.toLocaleString('es-ES')}</td>
+                    <td data-label="Creado" className={`${td} text-gray-400`}>{new Date(o.created_at).toLocaleDateString('es-ES')}</td>
                   </tr>
                 ))}
                 {orders.length === 0 && (
@@ -76,6 +79,22 @@ export function OrdersTab({ isClassic }: Props) {
               </tbody>
             </table>
           </div>
+          {orders.length > 0 && (
+            <div className="flex flex-wrap items-center gap-3 px-4 py-3 text-sm">
+              <span className={isClassic ? 'text-gray-600' : 'text-gray-400'}>
+                {Math.min(visibles, orders.length)} de {orders.length} órdenes
+              </span>
+              {visibles < orders.length && (
+                <button
+                  type="button"
+                  onClick={() => setVisibles((v) => v + PAGINA)}
+                  className={`min-h-[44px] rounded-md border px-4 font-medium ${isClassic ? 'border-gray-300 text-gray-700 hover:bg-gray-100' : 'border-gray-600 text-gray-200 hover:bg-gray-700'}`}
+                >
+                  Ver más
+                </button>
+              )}
+            </div>
+          )}
         </div>
       )}
     </div>

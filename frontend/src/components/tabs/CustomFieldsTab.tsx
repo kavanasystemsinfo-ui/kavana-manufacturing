@@ -118,7 +118,7 @@ export function CustomFieldsTab({ isClassic }: Props) {
         </div>
       ) : (
         <div className={isClassic ? 'bg-white border border-gray-200 rounded-lg overflow-hidden' : 'bg-gray-800/80 backdrop-blur-sm rounded-xl border border-gray-700 overflow-hidden'}>
-          <table className="w-full">
+          <table className="tabla-fichas w-full">
             <thead>
               <tr className={isClassic ? 'border-b border-gray-200' : 'border-b border-gray-700'}>
                 <th className={isClassic ? 'px-2 py-2.5 text-left text-xs font-semibold text-gray-400 uppercase' : 'px-2 py-3 text-left text-xs text-gray-400'}>Orden</th>
@@ -132,7 +132,7 @@ export function CustomFieldsTab({ isClassic }: Props) {
             <tbody>
               {fields.map((f, i) => (
                 <tr key={i} className={isClassic ? 'border-b border-gray-100 align-top' : 'border-b border-gray-700/50 align-top'}>
-                  <td className="px-2 py-2">
+                  <td data-label="Orden" className="px-2 py-2">
                     <div className="flex flex-col">
                       <button
                         type="button"
@@ -154,7 +154,7 @@ export function CustomFieldsTab({ isClassic }: Props) {
                       </button>
                     </div>
                   </td>
-                  <td className="px-4 py-2">
+                  <td data-label="Llave" className="px-4 py-2">
                     <input
                       value={f.key}
                       onChange={(e) => update(i, { key: e.target.value })}
@@ -163,8 +163,8 @@ export function CustomFieldsTab({ isClassic }: Props) {
                       className={inputCls}
                     />
                   </td>
-                  <td className="px-4 py-2"><input value={f.label} onChange={(e) => update(i, { label: e.target.value })} className={inputCls} /></td>
-                  <td className="px-4 py-2">
+                  <td data-label="Nombre" className="px-4 py-2"><input value={f.label} onChange={(e) => update(i, { label: e.target.value })} className={inputCls} /></td>
+                  <td data-label="Tipo" className="px-4 py-2">
                     <select value={f.type} onChange={(e) => update(i, { type: e.target.value })} className={selectCls}>
                       {FIELD_TYPE_ORDER.map((type) => (
                         <option key={type} value={type}>{FIELD_TYPE_LABELS[type]}</option>
@@ -184,7 +184,7 @@ export function CustomFieldsTab({ isClassic }: Props) {
                       />
                     )}
                   </td>
-                  <td className="px-4 py-2 text-center">
+                  <td data-label="Obligatorio" className="px-4 py-2 text-center">
                     <input type="checkbox" checked={f.required} onChange={(e) => update(i, { required: e.target.checked })} />
                   </td>
                   <td className="px-4 py-2"><button onClick={() => remove(i)} className={btnDanger}>✕</button></td>

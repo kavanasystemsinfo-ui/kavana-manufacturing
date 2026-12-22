@@ -18,11 +18,11 @@ import { KanbanBoard } from './components/KanbanBoard.js';
 import { OrdersTable } from './components/supervisor/OrdersTable.js';
 import { OrderFiltersBar, type OrdersView } from './components/supervisor/OrderFiltersBar.js';
 import { BUTTON_SECONDARY, NOTICE_INFO, themed } from './utils/ui-tokens.js';
+import { SupervisorTabs } from './components/supervisor/SupervisorTabs.js';
+import { contarIncidencias } from './utils/estado-planta.js';
 import { useTour } from './components/Tour.js';
 import { toursSupervisor, debeAbrirTourAlEntrar } from './utils/tour-supervisor.js';
 import { TourButton } from './components/TourButton.js';
-
-type Tab = 'resumen' | 'live' | 'oee' | 'orders' | 'workstations' | 'incidencias';
 
 /**
  * Panel de supervisión, tema Kavana.
@@ -32,6 +32,7 @@ type Tab = 'resumen' | 'live' | 'oee' | 'orders' | 'workstations' | 'incidencias
  * ni los datos que se pueden consultar.
  */
 export function SupervisorPanel() {
+  const panel = useSupervisorPanel();
   const {
     orders, models, workstations, workstationStatus, activity,
     isLoading, error, showForm, setShowForm, selectedModel, setSelectedModel,
@@ -42,7 +43,7 @@ export function SupervisorPanel() {
     filters, setFilters, hasMore, loadMoreOrders, orderNotice,
     handleSubmit, handleToggleExpand, changeOrderStatus, removeOrder,
     changeIncidenciaStatus, removeIncidencia,
-  } = useSupervisorPanel();
+  } = panel;
 
   // El tablero es la vista natural de este tema.
   const [view, setView] = useState<OrdersView>('tablero');
@@ -60,12 +61,12 @@ export function SupervisorPanel() {
 
   return (
     <>
-      <main className="min-h-screen bg-kavana-dark text-slate-100 p-4 md:p-8">
-        <section className="mx-auto w-full max-w-[1700px] rounded-[2rem] border-2 border-kavana-orange bg-kavana-panel/90 p-4 md:p-8">
-          <header className="mb-8 flex flex-col gap-5 border-b border-kavana-orange/30 pb-6 md:flex-row md:items-center md:justify-between">
+      <main className="min-h-screen bg-kavana-dark p-2 text-slate-100 md:p-6">
+        <section className="mx-auto w-full max-w-[1700px] rounded-2xl border border-kavana-orange/50 bg-kavana-panel/90 p-3 md:p-6">
+          <header className="mb-5 flex flex-col gap-4 border-b border-kavana-orange/30 pb-5 md:flex-row md:items-center md:justify-between">
             <div>
               <p className="text-sm font-bold uppercase tracking-[0.32em] text-kavana-orange-light">Manufacturing</p>
-              <h1 data-tour-step="header-title" className="mt-2 text-3xl font-black tracking-tight text-white md:text-5xl">Panel Supervisor</h1>
+              <h1 data-tour-step="header-title" className="mt-1 text-2xl font-black tracking-tight text-white md:text-3xl">Panel Supervisor</h1>
             </div>
             <div className="flex flex-wrap items-center gap-3">
               <HelpModal
@@ -196,39 +197,18 @@ export function SupervisorPanel() {
             </form>
           )}
 
-          {/* Tabs */}
-          <div data-tour-step="tabs" className="mb-6 flex gap-2 overflow-x-auto pb-1">
-            {(['resumen', 'live', 'oee', 'orders', 'workstations', 'incidencias'] as Tab[]).map((tab) => {
-              // 'resumen' no lleva data-tour-step propio: la tab activa se
-              // resalta por sí misma y el paso del tour apunta al contenido.
-              const tabStepId = ({
-                resumen: 'resumen-tab',
-                live: 'live-tab',
-                oee: 'oee-tab',
-                orders: 'orders-tab',
-                workstations: 'workstations-tab',
-                incidencias: 'incidencias-tab',
-              } as Partial<Record<Tab, string>>)[tab];
-              
-              return (
-                <button
-                  key={tab}
-                  data-tour-step={tabStepId}
-                  onClick={() => setActiveTab(tab)}
-                  className={`min-h-[64px] whitespace-nowrap rounded-lg px-5 py-2.5 text-sm font-bold transition ${activeTab === tab ? 'bg-kavana-orange text-white shadow' : 'bg-kavana-surface text-slate-300 hover:text-white'}`}
-                >
-                  {tab === 'resumen' ? '📊 RESUMEN' : tab === 'live' ? '⏱️ LÍNEA EN VIVO' : tab === 'oee' ? '📊 RENDIMIENTO (OEE)' : tab === 'orders' ? '📋 ÓRDENES' : tab === 'workstations' ? '🏭 PUESTOS' : '🚨 INCIDENCIAS'}
-                </button>
-              );
-            })}
-          </div>
+          <SupervisorTabs
+            activa={activeTab}
+            onCambiar={setActiveTab}
+            incidenciasAbiertas={contarIncidencias(incidencias).abiertas}
+          />
 
           {activeTab === 'resumen' ? (
-            <div className="rounded-xl bg-slate-50 p-4 text-slate-900"><ResumenTab /></div>
+            <div className="rounded-xl bg-slate-50 p-3 text-slate-900 md:p-4"><ResumenTab panel={panel} /></div>
           ) : activeTab === 'live' ? (
-            <div className="rounded-xl bg-slate-50 p-4 text-slate-900"><LiveLineTab /></div>
+            <div className="rounded-xl bg-slate-50 p-3 text-slate-900 md:p-4"><LiveLineTab /></div>
           ) : activeTab === 'oee' ? (
-            <div className="rounded-xl bg-slate-50 p-4 text-slate-900"><OeeAdvancedTab /></div>
+            <div className="rounded-xl bg-slate-50 p-3 text-slate-900 md:p-4"><OeeAdvancedTab /></div>
           ) : activeTab === 'orders' ? (
             <>
               <OrderFiltersBar

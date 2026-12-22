@@ -191,7 +191,7 @@ export function CostDashboard() {
       </div>
 
       <div className={`rounded-xl border overflow-hidden ${isClassic ? 'bg-white border-gray-200' : 'bg-gray-800/60 border-gray-700'}`}>
-        <table className="w-full">
+        <table className="tabla-fichas w-full">
           <thead>
             <tr className={`${isClassic ? 'bg-gray-50 border-b border-gray-200' : 'bg-gray-900/50 border-b border-gray-700'}`}>
               <th className={`px-4 py-3 text-left text-xs font-semibold uppercase tracking-wider ${isClassic ? 'text-gray-500' : 'text-gray-400'}`}>Categoría</th>
@@ -203,7 +203,7 @@ export function CostDashboard() {
           <tbody>
             {entries.map((e) => (
               <tr key={e.id} className={`border-b ${isClassic ? 'border-gray-100 hover:bg-gray-50' : 'border-gray-700/50 hover:bg-gray-700/30'}`}>
-                <td className="px-4 py-3">
+                <td data-label="Categoría" className="px-4 py-3">
                   <span className={`inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full text-xs font-medium bg-opacity-20 ${
                     e.category === 'material' ? 'bg-blue-100 text-blue-800' :
                     e.category === 'labor' ? 'bg-green-100 text-green-800' :
@@ -214,9 +214,9 @@ export function CostDashboard() {
                     {CATEGORY_LABELS[e.category]}
                   </span>
                 </td>
-                <td className={`px-4 py-3 text-sm font-mono ${isClassic ? 'text-gray-800' : 'text-gray-200'}`}>{e.currency} {e.amount.toFixed(2)}</td>
-                <td className={`px-4 py-3 text-sm ${isClassic ? 'text-gray-500' : 'text-gray-400'}`}>{e.description ?? '—'}</td>
-                <td className={`px-4 py-3 text-sm ${isClassic ? 'text-gray-500' : 'text-gray-400'}`}>{new Date(e.created_at).toLocaleString()}</td>
+                <td data-label="Monto" className={`px-4 py-3 text-sm font-mono ${isClassic ? 'text-gray-800' : 'text-gray-200'}`}>{e.currency} {e.amount.toFixed(2)}</td>
+                <td data-label="Descripción" className={`px-4 py-3 text-sm ${isClassic ? 'text-gray-500' : 'text-gray-400'}`}>{e.description ?? '—'}</td>
+                <td data-label="Fecha" className={`px-4 py-3 text-sm ${isClassic ? 'text-gray-500' : 'text-gray-400'}`}>{new Date(e.created_at).toLocaleString()}</td>
               </tr>
             ))}
             {entries.length === 0 && (

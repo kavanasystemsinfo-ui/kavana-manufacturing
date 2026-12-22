@@ -1,5 +1,5 @@
 import { ventanaFabrilHoy } from '../utils/planta-calendario.js';
-import { useSupervisorPanel } from '../hooks/useSupervisorPanel.js';
+import { useSupervisorStore } from '../store/supervisor-store.js';
 import { useEffect, useMemo, useState } from 'react';
 import {
   fetchOeeDaily,
@@ -29,7 +29,7 @@ interface TimeRangeData {
 }
 
 export function OeeAdvancedTab() {
-  const { workstationStatus } = useSupervisorPanel();
+  const workstationStatus = useSupervisorStore((s) => s.workstationStatus);
   const [timeRange, setTimeRange] = useState<'day' | 'week' | 'month'>('day');
   const [puestosHoy, setPuestosHoy] = useState<OeeWorkstation[]>([]);
   const [serieTendencia, setSerieTendencia] = useState<PuntoTendencia[]>([]);
@@ -368,7 +368,7 @@ export function OeeAdvancedTab() {
             </div>
 
             {/* Legend */}
-            <div className="flex mt-3 gap-4 text-xs text-slate-500">
+            <div className="mt-3 flex flex-wrap gap-x-4 gap-y-1 text-xs text-slate-500">
               <div className="flex items-center gap-1">
                 <div className="w-4 h-0.5 bg-indigo-500" />
                 <span>OEE</span>
@@ -387,7 +387,7 @@ export function OeeAdvancedTab() {
               </div>
               <div className="flex items-center gap-1">
                 <div className="w-4 h-0.5 bg-green-500/50" />
-                <span>Target 85%</span>
+                <span>Objetivo 85 %</span>
               </div>
             </div>
               </>
