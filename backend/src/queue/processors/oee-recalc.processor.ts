@@ -24,7 +24,6 @@ interface ObjetivoRow {
   workstation_id: string;
   dia: string;
   target_rate: string | number | null;
-  ms_produccion: string;
 }
 
 /**
@@ -84,17 +83,17 @@ export class OeeRecalcProcessor extends WorkerHost {
       const objetivos = await client.query<ObjetivoRow>(
         `SELECT wb.workstation_id,
                 to_char(date_trunc('day', wb.start_time), 'YYYY-MM-DD') AS dia,
-                mm.target_rate,
-                SUM(EXTRACT(EPOCH FROM (wb.end_time - wb.start_time))) AS ms_produccion
+                SUM(mm.target_rate * EXTRACT(EPOCH FROM (wb.end_time - wb.start_time)))
+                  / NULLIF(SUM(EXTRACT(EPOCH FROM (wb.end_time - wb.start_time))), 0) AS target_rate
          FROM manufacturing_models mm
          JOIN orders o ON o.tenant_id = mm.tenant_id AND o.model_id = mm.id
          JOIN production_work_blocks wb ON wb.tenant_id = o.tenant_id AND wb.order_id = o.id
          WHERE wb.tenant_id = $1
            AND wb.type = 'produccion'
+           AND mm.target_rate IS NOT NULL
            AND wb.start_time >= NOW() - ($2 || ' days')::INTERVAL
            AND ($3::uuid IS NULL OR wb.workstation_id = $3::uuid)
-         GROUP BY wb.workstation_id, date_trunc('day', wb.start_time), mm.target_rate
-         ORDER BY ms_produccion DESC`,
+         GROUP BY wb.workstation_id, date_trunc('day', wb.start_time)`,
         [tenantId, String(days), workstationId ?? null],
       );
 
@@ -106,15 +105,11 @@ export class OeeRecalcProcessor extends WorkerHost {
         grupos.set(clave, lista);
       }
 
-      // Si un día se trabajaron varios modelos en el mismo puesto, manda el que
-      // más tiempo de producción acumuló.
-      const tasaPorGrupo = new Map<string, number>();
-      for (const objetivo of objetivos.rows) {
-        const clave = `${objetivo.workstation_id}|${objetivo.dia}`;
-        if (!tasaPorGrupo.has(clave)) {
-          tasaPorGrupo.set(clave, Number(objetivo.target_rate ?? 0));
-        }
-      }
+      // Si un día se trabajaron varios modelos en el mismo puesto, el objetivo es la
+      // media de sus ritmos según el tiempo de cada uno.
+      const tasaPorGrupo = new Map(
+        objetivos.rows.map((o) => [`${o.workstation_id}|${o.dia}`, Number(o.target_rate ?? 0)]),
+      );
 
       let insertadas = 0;
       for (const [clave, bloques] of grupos) {

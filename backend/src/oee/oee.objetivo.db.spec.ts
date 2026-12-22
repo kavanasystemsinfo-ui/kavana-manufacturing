@@ -126,6 +126,40 @@ describe.skipIf(!HAS_DATABASE)('OEE: el objetivo sale del modelo de la orden', (
     expect(resumen.oee).toBeCloseTo(78, 0); // 1 × 0,8 × 0,975
   });
 
+  it('si el puesto cambia de producto, cada hora se mide con el ritmo del suyo', async () => {
+    // Al día siguiente: 2 h del modelo de 250/h (400 piezas) y 1 h de otro de 40/h (32).
+    // Las dos van al 80 %; con el objetivo del producto principal salía un 58 %.
+    const [otro] = await rows<{ id: string }>(
+      `INSERT INTO manufacturing_models (tenant_id, name, target_rate) VALUES ($1::bigint, 'Placa grande', 40) RETURNING id`,
+      [String(TENANT)],
+    );
+    await rows(
+      `INSERT INTO orders (tenant_id, code, model_id, workstation_id, quantity, status, created_by, custom_fields)
+       VALUES ($1::bigint, 'OP-2026-0008', $2::uuid, $3::uuid, 100, 'in_progress', 'spec-oee', '{}'::jsonb)`,
+      [String(TENANT), otro.id, workstationId],
+    );
+    for (const [codigo, desde, hasta, piezas] of [
+      [CODIGO_ORDEN, '08:00', '10:00', 400],
+      ['OP-2026-0008', '10:00', '11:00', 32],
+    ]) {
+      await rows(
+        `INSERT INTO production_work_blocks (tenant_id, order_id, workstation_id, operator_id, client_event_id, type,
+                start_time, end_time, produced_quantity, defect_quantity, is_offline_event, registered_at, version)
+         SELECT o.tenant_id, o.id, o.workstation_id, u.id, gen_random_uuid(), 'produccion',
+                ('2026-07-05T' || $3 || ':00Z')::timestamptz, ('2026-07-05T' || $4 || ':00Z')::timestamptz, $5, 0, false, NOW(), 1
+           FROM orders o JOIN users u ON u.tenant_id = o.tenant_id
+          WHERE o.tenant_id = $1::bigint AND o.code = $2`,
+        [String(TENANT), codigo, desde, hasta, piezas],
+      );
+    }
+
+    const resumen = await tenantContextStorage.run(
+      { tenantId: TENANT, userId: 'spec-oee', role: 'supervisor' },
+      () => new OeeService().getOeeSummary(workstationId, '2026-07-05T00:00:00.000Z', '2026-07-05T23:59:59.000Z'),
+    );
+    expect(resumen.performance).toBeCloseTo(80, 1);
+  });
+
   it('el criterio viejo (código contra nombre) no encontraba nada con estos datos', async () => {
     const encontrados = await rows(
       `SELECT mm.target_rate

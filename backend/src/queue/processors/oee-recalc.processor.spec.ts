@@ -35,7 +35,7 @@ const PARTES = [
 ];
 
 const OBJETIVOS = [
-  { workstation_id: 'ws-1', dia: '2026-07-04', target_rate: '250', ms_produccion: '14400' },
+  { workstation_id: 'ws-1', dia: '2026-07-04', target_rate: '250' },
 ];
 
 describe('Recálculo del OEE en cola', () => {

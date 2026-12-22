@@ -122,6 +122,9 @@ export class OeeService {
    * casi nunca había coincidencia, el objetivo salía cero y el rendimiento se
    * iba con él. El ejemplo vivo: en la demo había puestos con OEE 0 y otros con
    * valor real según qué orden cayera en el LIMIT 1.
+   *
+   * Si el puesto cambió de producto, el objetivo es la media de los ritmos según el
+   * tiempo de cada uno: con el del producto principal, las horas del otro medían mal.
    */
   private async getTargetRate(
     workstationId: string,
@@ -132,16 +135,15 @@ export class OeeService {
 
     const resultado = await tenantQuery(
       postgresPool,
-      `SELECT mm.target_rate
+      `SELECT SUM(mm.target_rate * EXTRACT(EPOCH FROM (wb.end_time - wb.start_time)))
+              / NULLIF(SUM(EXTRACT(EPOCH FROM (wb.end_time - wb.start_time))), 0) AS target_rate
        FROM manufacturing_models mm
        JOIN orders o ON o.tenant_id = mm.tenant_id AND o.model_id = mm.id
        JOIN production_work_blocks wb ON wb.tenant_id = o.tenant_id AND wb.order_id = o.id
        WHERE wb.tenant_id = $1 AND wb.workstation_id = $2
          AND wb.type = 'produccion'
-         AND wb.start_time >= $3 AND wb.end_time <= $4
-       GROUP BY mm.target_rate
-       ORDER BY SUM(EXTRACT(EPOCH FROM (wb.end_time - wb.start_time))) DESC
-       LIMIT 1`,
+         AND mm.target_rate IS NOT NULL
+         AND wb.start_time >= $3 AND wb.end_time <= $4`,
       [String(context.tenantId), workstationId, startDate, endDate],
     );
 
