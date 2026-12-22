@@ -1,6 +1,7 @@
 import { readFileSync, readdirSync, statSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { describe, expect, it, vi } from 'vitest';
+import { SECCIONES_SUPERVISOR } from './supervisor-secciones.js';
 import { RUTA_TOUR, toursSupervisor, type PestanaTour } from './tour-supervisor.js';
 
 /**
@@ -21,9 +22,15 @@ function fuentes(dir: string): string[] {
   });
 }
 
-const todo = fuentes(RAIZ).map((f) => readFileSync(f, 'utf-8')).join('\n');
+const todo =
+  fuentes(RAIZ).map((f) => readFileSync(f, 'utf-8')).join('\n') + readFileSync(join(RAIZ, 'utils/supervisor-secciones.ts'), 'utf-8');
 const moderno = readFileSync(join(RAIZ, 'SupervisorPanel.tsx'), 'utf-8');
 const clasico = readFileSync(join(RAIZ, 'ClassicSupervisorPanel.tsx'), 'utf-8');
+// Las pestañas son un componente compartido: su ancla vale para un diseño si ese diseño lo usa.
+const pestanas =
+  readFileSync(join(RAIZ, 'components/supervisor/SupervisorTabs.tsx'), 'utf-8') +
+  readFileSync(join(RAIZ, 'utils/supervisor-secciones.ts'), 'utf-8');
+const conPestanas = (panel: string) => (panel.includes('<SupervisorTabs') ? panel + pestanas : panel);
 const tourButton = readFileSync(join(RAIZ, 'components/TourButton.tsx'), 'utf-8');
 
 const tours = toursSupervisor(() => {});
@@ -58,8 +65,8 @@ describe('toursSupervisor', () => {
               expect(contiene(tourButton, ancla), 'el botón del tour no lleva su ancla').toBe(true);
               continue;
             }
-            expect(contiene(moderno, ancla), `el Moderno no tiene el ancla ${ancla}`).toBe(true);
-            expect(contiene(clasico, ancla), `el Clásico no tiene el ancla ${ancla}`).toBe(true);
+            expect(contiene(conPestanas(moderno), ancla), `el Moderno no tiene el ancla ${ancla}`).toBe(true);
+            expect(contiene(conPestanas(clasico), ancla), `el Clásico no tiene el ancla ${ancla}`).toBe(true);
           }
         }
       }
@@ -80,6 +87,12 @@ describe('toursSupervisor', () => {
       // Solo el último paso pregunta.
       expect(pasos.slice(0, -1).every((p) => !p.siguiente)).toBe(true);
     });
+  });
+
+  it('la ruta sigue el mismo orden que las pestañas en pantalla', () => {
+    expect(RUTA_TOUR.map((p) => p.clave)).toEqual(
+      SECCIONES_SUPERVISOR.flatMap((s) => s.pestanas.map((p) => p.clave)),
+    );
   });
 
   it('el primer paso de cada tour abre su pestaña antes de buscar el elemento', () => {

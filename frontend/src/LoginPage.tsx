@@ -1,6 +1,7 @@
 import { useState, useEffect } from 'react';
 import { useThemeStore } from './store/theme-store.js';
 import { ThemeToggle } from './components/ThemeToggle.js';
+import { AccesoDemo, DEMO_ROLES, type DemoRoleKey } from './components/AccesoDemo.js';
 import { DemoWakeNotice } from './components/DemoWakeNotice.js';
 import { AiAdvisorFab } from './components/AiAdvisorFab.js';
 
@@ -8,13 +9,6 @@ interface LoginPageProps {
   onLogin: (token: string, tenantId: string, userId: string, role: string, tenantName: string) => void;
 }
 
-const DEMO_ROLES = [
-  { key: 'operario', label: 'Operario', description: 'Registra producción en la tablet del puesto' },
-  { key: 'supervisor', label: 'Supervisor', description: 'Ve la planta entera, paradas y OEE' },
-  { key: 'administrador', label: 'Administrador', description: 'Configura puestos, usuarios y catálogos' },
-] as const;
-
-type DemoRoleKey = typeof DEMO_ROLES[number]['key'];
 
 export function LoginPage({ onLogin }: LoginPageProps) {
   const theme = useThemeStore((s) => s.theme);
@@ -25,6 +19,7 @@ export function LoginPage({ onLogin }: LoginPageProps) {
   const [password, setPassword] = useState('');
   const [error, setError] = useState('');
   const [submitting, setSubmitting] = useState(false);
+  const [demoError, setDemoError] = useState<string | null>(null);
   const [showCredentials, setShowCredentials] = useState(false);
   const [demoLoggingIn, setDemoLoggingIn] = useState<string | null>(null);
 
@@ -46,7 +41,7 @@ export function LoginPage({ onLogin }: LoginPageProps) {
   }, []);
 
   async function handleDemoLogin(role: DemoRoleKey) {
-    setError('');
+    setDemoError(null);
     setDemoLoggingIn(role);
 
     try {
@@ -67,7 +62,7 @@ export function LoginPage({ onLogin }: LoginPageProps) {
           throw new Error('Demasiados intentos. Espera un momento.');
         }
         const err = await res.json();
-        throw new Error(err.message || 'Error en demo-login');
+        throw new Error(err.message || 'No se pudo entrar en la demo. Vuelve a intentarlo en un momento.');
       }
 
       const data = await res.json();
@@ -84,7 +79,11 @@ export function LoginPage({ onLogin }: LoginPageProps) {
       }
       window.location.href = `/demo`;
     } catch (e) {
-      setError(e instanceof Error ? e.message : String(e));
+      setDemoError(
+        e instanceof TypeError
+          ? 'No se pudo conectar con el servidor. Espera un minuto y vuelve a intentarlo.'
+          : e instanceof Error ? e.message : String(e),
+      );
     } finally {
       setDemoLoggingIn(null);
     }
@@ -131,62 +130,22 @@ export function LoginPage({ onLogin }: LoginPageProps) {
 
   return (
     <>
-      <div className={`min-h-screen flex items-center justify-center p-4 font-sans ${isClassic ? 'bg-gray-50 text-gray-900' : 'bg-gray-900 text-gray-100'}`}>
+      <div className={`min-h-screen flex items-center justify-center p-4 pt-20 font-sans ${isClassic ? 'bg-gray-50 text-gray-900' : 'bg-gray-900 text-gray-100'}`}>
       <div className="absolute top-4 right-4 z-50">
         <ThemeToggle onLight={isClassic} />
       </div>
 
-      <div className={`w-full max-w-md rounded-sm shadow-2xl overflow-hidden border ${isClassic ? 'bg-white border-gray-200' : 'bg-gray-800 border-gray-700'}`}>
-        <div className="p-8">
-          <div className="flex flex-col items-center mb-10">
-            <img
-              src="/logo.png"
-              alt="KAVANA"
-              className={`h-20 w-auto object-contain mb-3 ${isClassic ? '' : 'brightness-110'}`}
-            />
-            <h1
-              className={`text-lg font-black uppercase tracking-[3px] ${isClassic ? 'text-gray-800' : 'text-white'}`}
-              style={{ fontFamily: "'Montserrat', sans-serif" }}
-            >
-              KAVANA MES
-            </h1>
-            <p className={`text-sm font-medium tracking-wide mt-1 ${isClassic ? 'text-gray-500' : 'text-gray-400'}`}>
-              Inteligencia Industrial
-            </p>
-          </div>
-
-          {/* Demo role buttons */}
-          <div className="space-y-3 mb-6">
-            <p className={`text-sm font-medium text-center ${isClassic ? 'text-gray-700' : 'text-gray-300'}`}>
-              Acceso rápido a la demo (sin credenciales)
-            </p>
-            <div className="space-y-2" role="group" aria-label="Roles de demo">
-              {DEMO_ROLES.map(({ key, label, description }) => (
-                <button
-                  key={key}
-                  type="button"
-                  disabled={demoLoggingIn === key}
-                  onClick={() => handleDemoLogin(key)}
-                  className={`w-full text-left rounded-sm p-4 border transition-all active:scale-[0.99] flex items-center gap-3 ${
-                    isClassic
-                      ? 'bg-gray-50 border-gray-200 hover:bg-gray-100 hover:border-gray-300 text-gray-900 disabled:opacity-50 disabled:cursor-not-allowed'
-                      : 'bg-gray-800/50 border-gray-700 hover:bg-gray-800 hover:border-gray-600 text-gray-100 disabled:opacity-50 disabled:cursor-not-allowed'
-                  }`}
-                  aria-busy={demoLoggingIn === key}
-                >
-                  <span className={`font-bold text-base ${isClassic ? 'text-gray-900' : 'text-white'}`}>
-                    {label}
-                  </span>
-                  <span className={`text-sm ${isClassic ? 'text-gray-500' : 'text-gray-400'}`}>
-                    {description}
-                  </span>
-                  {demoLoggingIn === key && (
-                    <span className="ml-auto animate-spin h-5 w-5 border-2 border-current border-t-transparent rounded-full" aria-hidden="true" />
-                  )}
-                </button>
-              ))}
+      <div className={`w-full max-w-md overflow-hidden rounded-xl border shadow-lg ${isClassic ? 'bg-white border-gray-200' : 'bg-gray-800 border-gray-700'}`}>
+        <div className="p-6 sm:p-8">
+          <div className="mb-8 flex items-center gap-4">
+            <img src="/logo.png" alt="Kavana" className="h-14 w-auto shrink-0 object-contain" />
+            <div>
+              <h1 className={`text-xl font-bold ${isClassic ? 'text-gray-900' : 'text-white'}`}>Kavana Manufacturing</h1>
+              <p className={`text-sm ${isClassic ? 'text-gray-600' : 'text-gray-400'}`}>Control de producción en planta</p>
             </div>
           </div>
+
+          <AccesoDemo isClassic={isClassic} entrando={demoLoggingIn} error={demoError} onEntrar={(rol) => void handleDemoLogin(rol)} />
 
           {/* Divider */}
           <div className={`relative mb-6 ${isClassic ? 'text-gray-400' : 'text-gray-500'}`}>
@@ -194,7 +153,7 @@ export function LoginPage({ onLogin }: LoginPageProps) {
               <div className="w-full border-t" />
             </div>
             <div className="relative flex justify-center text-xs">
-              <span className={`bg-white px-2 ${isClassic ? '' : 'bg-gray-800'}`}>
+              <span className={`px-2 ${isClassic ? 'bg-white' : 'bg-gray-800'}`}>
                 O
               </span>
             </div>
@@ -235,7 +194,7 @@ export function LoginPage({ onLogin }: LoginPageProps) {
 
                 <div>
                   <label className={`block text-sm font-medium mb-1 ${isClassic ? 'text-gray-700' : 'text-gray-400'}`}>
-                    Empresa (Slug)
+                    Código de empresa
                   </label>
                   <input
                     type="text"
@@ -246,7 +205,7 @@ export function LoginPage({ onLogin }: LoginPageProps) {
                     placeholder="ej. megalux"
                     className={`w-full rounded-sm py-3 px-4 text-sm border transition-colors ${
                       isClassic
-                        ? 'border-gray-300 bg-white text-gray-900 focus:outline-none focus:border-blue-500 focus:ring-1 focus:ring-blue-500'
+                        ? 'border-gray-300 bg-white text-gray-900 focus:outline-none focus:border-kavana-orange focus:ring-1 focus:ring-kavana-orange'
                         : 'border-gray-700 bg-gray-900 text-gray-100 focus:outline-none focus:border-orange-500 focus:ring-1 focus:ring-orange-500 placeholder-gray-600'
                     }`}
                   />
@@ -264,7 +223,7 @@ export function LoginPage({ onLogin }: LoginPageProps) {
                     placeholder="admin"
                     className={`w-full rounded-sm py-3 px-4 text-sm border transition-colors ${
                       isClassic
-                        ? 'border-gray-300 bg-white text-gray-900 focus:outline-none focus:border-blue-500 focus:ring-1 focus:ring-blue-500'
+                        ? 'border-gray-300 bg-white text-gray-900 focus:outline-none focus:border-kavana-orange focus:ring-1 focus:ring-kavana-orange'
                         : 'border-gray-700 bg-gray-900 text-gray-100 focus:outline-none focus:border-orange-500 focus:ring-1 focus:ring-orange-500 placeholder-gray-600'
                     }`}
                   />
@@ -282,7 +241,7 @@ export function LoginPage({ onLogin }: LoginPageProps) {
                     placeholder="••••••••"
                     className={`w-full rounded-sm py-3 px-4 text-sm border transition-colors ${
                       isClassic
-                        ? 'border-gray-300 bg-white text-gray-900 focus:outline-none focus:border-blue-500 focus:ring-1 focus:ring-blue-500'
+                        ? 'border-gray-300 bg-white text-gray-900 focus:outline-none focus:border-kavana-orange focus:ring-1 focus:ring-kavana-orange'
                         : 'border-gray-700 bg-gray-900 text-gray-100 focus:outline-none focus:border-orange-500 focus:ring-1 focus:ring-orange-500 placeholder-gray-600'
                     }`}
                   />
@@ -293,8 +252,8 @@ export function LoginPage({ onLogin }: LoginPageProps) {
                   disabled={submitting || !username.trim() || !password.trim() || !tenantSlug.trim()}
                   className={`w-full font-bold py-3 px-4 rounded-sm transition-all active:scale-95 flex items-center justify-center gap-2 min-h-[64px] ${
                     isClassic
-                      ? 'bg-blue-600 text-white hover:bg-blue-700 disabled:opacity-50 disabled:cursor-not-allowed'
-                      : 'bg-orange-600 text-white hover:bg-orange-700 disabled:opacity-50 disabled:cursor-not-allowed shadow-lg shadow-orange-600/20'
+                      ? 'bg-kavana-orange text-white disabled:opacity-50 disabled:cursor-not-allowed'
+                      : 'bg-kavana-orange text-white disabled:opacity-50 disabled:cursor-not-allowed shadow-lg shadow-orange-600/20'
                   }`}
                 >
                   {submitting ? (

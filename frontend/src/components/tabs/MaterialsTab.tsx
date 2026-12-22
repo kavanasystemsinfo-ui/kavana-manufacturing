@@ -1,5 +1,6 @@
 import { useState, useEffect, useCallback, useRef, useMemo } from 'react';
 import { listManufacturingModels, listMaterials, createMaterial, updateMaterial, deleteMaterial, deleteBomItem } from '../../api/admin-entities.js';
+import { formatEuros } from '../../utils/formatNumber.js';
 
 interface Props { isClassic?: boolean; }
 
@@ -13,7 +14,7 @@ export function MaterialsTab({ isClassic }: Props) {
   const [editMat, setEditMat] = useState<any>(null);
   const [bomModel, setBomModel] = useState('');
   const [form, setForm] = useState({ code: '', name: '', unit: 'uds', unit_cost: 0, category: '', supplier: '' });
-  const [bomForm, setBomForm] = useState({ model_id: '', material_id: '', quantity: 1, waste_percent: 0 });
+  const [bomForm, setBomForm] = useState({ material_id: '', quantity: 1, waste_percent: 0 });
 
   async function load() {
     setLoading(true);
@@ -46,11 +47,11 @@ export function MaterialsTab({ isClassic }: Props) {
   }
 
   async function addBom() {
-    if (!bomForm.model_id || !bomForm.material_id) return;
+    if (!bomModel || !bomForm.material_id) return;
     try {
-      await (await import('../../api/admin-entities.js')).upsertBomItem(bomForm);
-      setBom(await (await import('../../api/admin-entities.js')).getBomForModel(bomForm.model_id));
-      setBomForm({ model_id: bomForm.model_id, material_id: '', quantity: 1, waste_percent: 0 });
+      await (await import('../../api/admin-entities.js')).upsertBomItem({ ...bomForm, model_id: bomModel });
+      setBom(await (await import('../../api/admin-entities.js')).getBomForModel(bomModel));
+      setBomForm({ material_id: '', quantity: 1, waste_percent: 0 });
     } catch (e: any) { setError(e.message); }
   }
 
@@ -132,11 +133,11 @@ export function MaterialsTab({ isClassic }: Props) {
                     <p className="font-bold text-white">{mat.name}</p>
                     <p className="text-xs text-gray-400">{mat.code} / {mat.unit}</p>
                   </div>
-                  <span className="text-sm font-bold text-indigo-400">{mat.unit_cost.toFixed(2)}€</span>
+                  <span className="text-sm font-bold text-indigo-400">{formatEuros(mat.unit_cost)}</span>
                 </div>
                 {mat.supplier && <p className="mt-1 text-xs text-gray-500">{mat.supplier}</p>}
                 <div className="mt-3 flex gap-2">
-                  <button onClick={() => { setEditMat(mat); setForm({ code: mat.code, name: mat.name, unit: mat.unit, unit_cost: mat.unit_cost, category: mat.category || '', supplier: mat.supplier || '' }); setShowForm(true); }}
+                  <button onClick={() => { setEditMat(mat); setForm({ code: mat.code, name: mat.name, unit: mat.unit, unit_cost: Number(mat.unit_cost), category: mat.category || '', supplier: mat.supplier || '' }); setShowForm(true); }}
                     className="rounded bg-blue-600/20 px-2 py-1 text-xs text-blue-400 hover:bg-blue-600/30">Editar</button>
                   <button onClick={async () => { if (confirm('Eliminar?')) { await (await import('../../api/admin-entities.js')).deleteMaterial(mat.id); void load(); } }}
                     className="rounded bg-red-600/20 px-2 py-1 text-xs text-red-400 hover:bg-red-600/30">Eliminar</button>
@@ -162,9 +163,9 @@ export function MaterialsTab({ isClassic }: Props) {
 
         {bomModel && (
           <>
-            <div className="mb-4 flex gap-2">
+            <div className="mb-4 flex flex-wrap gap-2">
               <select value={bomForm.material_id} onChange={e => setBomForm({...bomForm, material_id: e.target.value})}
-                className="flex-[3] rounded border border-gray-700 bg-gray-900 p-2 text-sm text-white">
+                className="min-w-0 flex-[3] basis-full rounded sm:basis-0 border border-gray-700 bg-gray-900 p-2 text-sm text-white">
                 <option value="">Añadir material...</option>
                 {mats.map(m => <option key={m.id} value={m.id}>{m.code} - {m.name}</option>)}
               </select>
@@ -176,7 +177,7 @@ export function MaterialsTab({ isClassic }: Props) {
                 className="rounded-lg bg-green-600 px-4 py-2 text-sm font-bold text-white hover:bg-green-500">+</button>
             </div>
 
-            <table className="w-full text-sm">
+            <table className="tabla-fichas w-full text-sm">
               <thead>
                 <tr className="border-b border-gray-700 text-left text-gray-400">
                   <th className="pb-2 pr-3">Código</th><th className="pb-2 pr-3">Material</th>
@@ -186,10 +187,10 @@ export function MaterialsTab({ isClassic }: Props) {
               <tbody>
                 {bom.map(b => (
                   <tr key={b.id} className="border-b border-gray-800 text-white">
-                    <td className="py-2 pr-3 text-gray-400">{b.material_code}</td>
-                    <td className="py-2 pr-3">{b.material_name}</td>
-                    <td className="py-2 pr-3">{b.quantity}</td>
-                    <td className="py-2 pr-3 text-gray-400">{b.unit}</td>
+                    <td data-label="Código" className="py-2 pr-3 text-gray-400">{b.material_code}</td>
+                    <td data-label="Material" className="py-2 pr-3">{b.material_name}</td>
+                    <td data-label="Cantidad" className="py-2 pr-3">{b.quantity}</td>
+                    <td data-label="Unidad" className="py-2 pr-3 text-gray-400">{b.unit}</td>
                     <td className="py-2">
                       <button onClick={async () => { await (await import('../../api/admin-entities.js')).deleteBomItem(b.id); setBom(bom.filter(x => x.id !== b.id)); }}
                         className="text-xs text-red-400 hover:text-red-300">Eliminar</button>

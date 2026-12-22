@@ -119,7 +119,7 @@ export function IncidenciasTab({ isClassic }: Props) {
 
   return (
     <div className="space-y-6">
-      <div className="flex items-center justify-between">
+      <div className="flex flex-wrap gap-2 items-center justify-between">
         <div>
           <h2 className="text-xl font-bold text-white">Incidencias</h2>
           <p className="text-sm text-indigo-400/80 mt-1">Registro y seguimiento de incidencias</p>
@@ -164,7 +164,7 @@ export function IncidenciasTab({ isClassic }: Props) {
         </div>
       )}
 
-      <div className="flex gap-2">
+      <div className="flex flex-wrap gap-2">
         <div className="flex rounded-lg border border-gray-700 p-0.5">
           {(['lista', 'tablero'] as const).map((v) => (
             <button
@@ -199,7 +199,7 @@ export function IncidenciasTab({ isClassic }: Props) {
       <div className="space-y-3">
         {filtered.map((inc) => (
           <div key={inc.id} className="bg-gray-800 rounded-xl border border-gray-700 p-4 hover:border-indigo-500/50 transition-all">
-            <div className="flex items-start justify-between">
+            <div className="flex flex-wrap items-start justify-between">
               <div className="flex-1">
                 <div className="flex items-center gap-2 mb-2">
                   <span className="text-white font-semibold">{inc.title}</span>
@@ -225,7 +225,7 @@ export function IncidenciasTab({ isClassic }: Props) {
               </div>
             </div>
 
-            <div className="flex gap-2 mt-3">
+            <div className="flex flex-wrap gap-2 mt-3">
               {inc.status === 'abierto' && (
                 <button onClick={() => handleStatusChange(inc.id, 'en_progreso')} className="px-3 py-1 bg-blue-600 hover:bg-blue-700 rounded text-xs font-medium transition-colors">
                   Iniciar

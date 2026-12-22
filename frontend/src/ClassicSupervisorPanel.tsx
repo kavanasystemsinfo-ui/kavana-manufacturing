@@ -16,6 +16,8 @@ import { Loading } from './components/ui/Loading.js';
 import { OrderFiltersBar, type OrdersView } from './components/supervisor/OrderFiltersBar.js';
 import { OrdersTable } from './components/supervisor/OrdersTable.js';
 import { BUTTON_SECONDARY, NOTICE_INFO, themed } from './utils/ui-tokens.js';
+import { SupervisorTabs } from './components/supervisor/SupervisorTabs.js';
+import { contarIncidencias } from './utils/estado-planta.js';
 import { useTour } from './components/Tour.js';
 import { toursSupervisor, debeAbrirTourAlEntrar } from './utils/tour-supervisor.js';
 import { TourButton } from './components/TourButton.js';
@@ -64,6 +66,7 @@ function IncidenciasTablero({ incidencias, loading, error, onStatusChange, onDel
  * sitios distintos.
  */
 export function ClassicSupervisorPanel() {
+  const panel = useSupervisorPanel();
   const {
     orders, models, workstations, workstationStatus, activity,
     isLoading, error, showForm, setShowForm, selectedModel, setSelectedModel,
@@ -73,7 +76,7 @@ export function ClassicSupervisorPanel() {
     setExpandedOrder, incidencias, incidenciasLoading, incidenciasError,
     filters, setFilters, hasMore, loadMoreOrders, orderNotice, incidenciaNotice,
     handleSubmit, changeOrderStatus, removeOrder, changeIncidenciaStatus, removeIncidencia,
-  } = useSupervisorPanel();
+  } = panel;
 
   // El clásico abre en lista: es su forma de siempre, ahora con columnas.
   const [view, setView] = useState<OrdersView>('tablero');
@@ -120,7 +123,7 @@ export function ClassicSupervisorPanel() {
           </div>
         </header>
 
-        <main className="mx-auto w-[94%] max-w-[1700px] px-4 py-6 sm:px-6 lg:px-8">
+        <main className="mx-auto w-full max-w-[1700px] px-3 py-4 sm:px-6 sm:py-6 lg:px-8">
           {error && (
             <div className="mb-4 rounded-md border border-red-200 bg-red-50 p-3 text-sm text-red-700" role="alert">
               {error}
@@ -195,30 +198,15 @@ export function ClassicSupervisorPanel() {
             </div>
           )}
 
-          {/* Tabs */}
-          <div data-tour-step="tabs" className="mb-4 flex gap-1 overflow-x-auto rounded-lg border border-slate-200 bg-white p-1 shadow-sm">
-            <button data-tour-step="resumen-tab" onClick={() => setActiveTab('resumen')} className={`min-h-[64px] flex-1 whitespace-nowrap rounded-md px-4 py-2 text-sm font-medium transition ${activeTab === 'resumen' ? 'bg-kavana-orange text-white' : 'text-slate-600 hover:bg-slate-100'}`}>
-              RESUMEN
-            </button>
-            <button data-tour-step="live-tab" onClick={() => setActiveTab('live')} className={`min-h-[64px] flex-1 whitespace-nowrap rounded-md px-4 py-2 text-sm font-medium transition ${activeTab === 'live' ? 'bg-kavana-orange text-white' : 'text-slate-600 hover:bg-slate-100'}`}>
-              LÍNEA EN VIVO
-            </button>
-            <button data-tour-step="oee-tab" onClick={() => setActiveTab('oee')} className={`min-h-[64px] flex-1 whitespace-nowrap rounded-md px-4 py-2 text-sm font-medium transition ${activeTab === 'oee' ? 'bg-kavana-orange text-white' : 'text-slate-600 hover:bg-slate-100'}`}>
-              RENDIMIENTO (OEE)
-            </button>
-            <button data-tour-step="workstations-tab" onClick={() => setActiveTab('workstations')} className={`min-h-[64px] flex-1 whitespace-nowrap rounded-md px-4 py-2 text-sm font-medium transition ${activeTab === 'workstations' ? 'bg-kavana-orange text-white' : 'text-slate-600 hover:bg-slate-100'}`}>
-              PUESTOS ({workstationStatus.length})
-            </button>
-            <button data-tour-step="incidencias-tab" onClick={() => setActiveTab('incidencias')} className={`min-h-[64px] flex-1 whitespace-nowrap rounded-md px-4 py-2 text-sm font-medium transition ${activeTab === 'incidencias' ? 'bg-kavana-orange text-white' : 'text-slate-600 hover:bg-slate-100'}`}>
-              🚨 INCIDENCIAS ({incidencias.length})
-            </button>
-            <button data-tour-step="orders-tab" onClick={() => setActiveTab('orders')} className={`min-h-[64px] flex-1 whitespace-nowrap rounded-md px-4 py-2 text-sm font-medium transition ${activeTab === 'orders' ? 'bg-kavana-orange text-white' : 'text-slate-600 hover:bg-slate-100'}`}>
-              📋 ÓRDENES
-            </button>
-          </div>
+          <SupervisorTabs
+            activa={activeTab}
+            onCambiar={setActiveTab}
+            incidenciasAbiertas={contarIncidencias(incidencias).abiertas}
+            isClassic
+          />
 
           {activeTab === 'resumen' ? (
-            <ResumenTab />
+            <ResumenTab panel={panel} />
           ) : activeTab === 'live' ? (
             <LiveLineTab />
           ) : activeTab === 'oee' ? (

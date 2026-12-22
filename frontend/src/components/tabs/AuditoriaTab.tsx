@@ -83,7 +83,7 @@ export function AuditoriaTab({ isClassic }: Props) {
       ) : (
         <>
           <div className={card}>
-            <table className="w-full">
+            <table className="tabla-fichas w-full">
               <thead>
                 <tr className={isClassic ? 'border-b border-gray-200' : 'border-b border-kavana-steel/20'}>
                   <th className={th}>Cuándo</th>
@@ -94,11 +94,11 @@ export function AuditoriaTab({ isClassic }: Props) {
               <tbody>
                 {entries.map((entry) => (
                   <tr key={entry.id} className={isClassic ? 'border-b border-gray-100' : 'border-b border-kavana-steel/10'}>
-                    <td className={`${td} whitespace-nowrap`}>{formatAuditDate(entry.created_at)}</td>
-                    <td className={`${td} ${entry.actor_user_id ? '' : isClassic ? 'text-gray-400' : 'text-slate-500'}`}>
+                    <td data-label="Cuándo" className={`${td} whitespace-nowrap`}>{formatAuditDate(entry.created_at)}</td>
+                    <td data-label="Quién" className={`${td} ${entry.actor_user_id ? '' : isClassic ? 'text-gray-400' : 'text-slate-500'}`}>
                       {describeActor(entry.actor_user_id, entry.actor_username)}
                     </td>
-                    <td className={td}>{summarizeAuditEntry(entry)}</td>
+                    <td data-label="Qué" className={td}>{summarizeAuditEntry(entry)}</td>
                   </tr>
                 ))}
               </tbody>

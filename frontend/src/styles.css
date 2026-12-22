@@ -46,7 +46,8 @@ button:disabled {
 :is(.min-h-screen.text-gray-900, .min-h-screen.text-slate-900) [class*="bg-indigo-900/"]:not(header *),:is(.min-h-screen.text-gray-900, .min-h-screen.text-slate-900) [class*="bg-indigo-800/"]:not(header *) { background-color: #e0e7ff; }
 :is(.min-h-screen.text-gray-900, .min-h-screen.text-slate-900) [class*="bg-amber-900/"]:not(header *),:is(.min-h-screen.text-gray-900, .min-h-screen.text-slate-900) [class*="bg-amber-800/"]:not(header *),:is(.min-h-screen.text-gray-900, .min-h-screen.text-slate-900) [class*="bg-yellow-900/"]:not(header *),:is(.min-h-screen.text-gray-900, .min-h-screen.text-slate-900) [class*="bg-yellow-800/"]:not(header *) { background-color: #fef3c7; }
 :is(.min-h-screen.text-gray-900, .min-h-screen.text-slate-900) [class*="bg-orange-900/"]:not(header *),:is(.min-h-screen.text-gray-900, .min-h-screen.text-slate-900) [class*="bg-orange-800/"]:not(header *) { background-color: #ffedd5; }
-:is(.min-h-screen.text-gray-900, .min-h-screen.text-slate-900) [class*="bg-gray-700/"]:not(header *) { background-color: #e5e7eb; }
+:is(.min-h-screen.text-gray-900, .min-h-screen.text-slate-900) :is([class^="bg-gray-700/"], [class*=" bg-gray-700/"]):not(header *) { background-color: #e5e7eb; }
+:is(.min-h-screen.text-gray-900, .min-h-screen.text-slate-900) .hover\:bg-gray-700\/30:hover:not(header *) { background-color: #f3f4f6; }
 :is(.min-h-screen.text-gray-900, .min-h-screen.text-slate-900) :is(.bg-gray-700, .bg-gray-600):not(header *):not([class~="text-white"]) { background-color: #e5e7eb; color: #1f2937; }
 :is(.min-h-screen.text-gray-900, .min-h-screen.text-slate-900) :is(.border-gray-700, .border-gray-600, .border-slate-700, .border-slate-600):not(header *) { border-color: #d1d5db; }
 :is(.min-h-screen.text-gray-900, .min-h-screen.text-slate-900) :is(.bg-indigo-600, .bg-emerald-600, .bg-blue-600, .bg-green-600, .bg-red-600, .bg-amber-600, .bg-purple-600):not(header *) { color: #ffffff; }
@@ -81,3 +82,20 @@ header .hover\:bg-blue-50:hover { background-color: rgba(59, 130, 246, 0.2); }
 /* Botón esmeralda con texto blanco (Producción, Resolver...) en cualquier tema */
 .bg-emerald-600 { background-color: #047857; }
 .bg-emerald-600:hover { background-color: #065f46; }
+
+/*
+ * Tablas de administración en móvil: cada fila pasa a ser una ficha con el nombre
+ * de la columna delante del dato (data-label). Así no hay que arrastrar de lado
+ * para llegar a Editar o Eliminar.
+ */
+@media (max-width: 767px) {
+  .tabla-fichas, .tabla-fichas tbody, .tabla-fichas tr, .tabla-fichas td { display: block; width: 100%; }
+  .tabla-fichas thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  .tabla-fichas tr { padding: 0.75rem 1rem; border-bottom: 1px solid rgba(100, 116, 139, 0.35); }
+  .tabla-fichas td { padding: 0.25rem 0; border: 0; text-align: left; overflow-wrap: anywhere; white-space: normal; }
+  .tabla-fichas td[data-label] { display: grid; grid-template-columns: 6.5rem minmax(0, 1fr); align-items: center; gap: 0.75rem; }
+  .tabla-fichas td[data-label] > * { justify-self: start; }
+  .tabla-fichas td[data-label] > :is(input:not([type="checkbox"]), select) { justify-self: stretch; }
+  .tabla-fichas td[data-label]::before { content: attr(data-label); font-size: 0.75rem; opacity: 0.75; }
+  .tabla-fichas td:not([data-label]):not([colspan]) button { min-height: 44px; min-width: 44px; }
+}

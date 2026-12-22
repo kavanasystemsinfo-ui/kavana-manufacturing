@@ -61,7 +61,7 @@ export function ProductionChart() {
 
   return (
     <div className="rounded-lg border border-slate-200 bg-white p-4 shadow-sm">
-      <div className="flex justify-between items-start mb-3">
+      <div className="mb-3 flex flex-wrap items-baseline justify-between gap-x-3">
         <h3 className="text-lg font-semibold text-slate-900">
           Producción Diaria (Últimos 30 días)
         </h3>

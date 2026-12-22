@@ -78,7 +78,7 @@ export function ModelsTab({ isClassic }: Props) {
 
   return (
     <div className={isClassic ? "bg-white rounded-lg border border-gray-200 shadow-sm" : "space-y-4"}>
-      <div className="flex items-center justify-between">
+      <div className={`flex flex-wrap items-center justify-between gap-2 ${isClassic ? 'px-4 py-2' : ''}`}>
         <div className="flex items-center gap-3">
           <h2 className={isClassic ? "text-sm font-semibold text-gray-700" : "text-lg font-semibold"}>Modelos de Manufactura</h2>
           <HelpModal {...MODELS_HELP} theme={isClassic ? "classic" : undefined} />
@@ -130,7 +130,7 @@ export function ModelsTab({ isClassic }: Props) {
         <div className={isClassic ? "px-4 py-8 text-center text-sm text-gray-400" : "text-center py-8 text-gray-400"}>Cargando...</div>
       ) : (
         <div className={isClassic ? "overflow-x-auto" : "bg-gray-800/80 backdrop-blur-sm rounded-xl border border-gray-700 overflow-hidden"}>
-          <table className="w-full">
+          <table className="tabla-fichas w-full">
             <thead>
               <tr className="border-b border-gray-700 text-left text-sm text-gray-400">
                 <th className="px-4 py-3">Nombre</th>
@@ -146,8 +146,8 @@ export function ModelsTab({ isClassic }: Props) {
                 <tr key={m.id} className="border-b border-gray-700/50 hover:bg-gray-700/30 transition-colors">
                   {editing === m.id ? (
                     <>
-                      <td className="px-4 py-3"><input defaultValue={m.name} onChange={(e) => setForm({ ...form, name: e.target.value })} className="bg-gray-900 text-white border border-gray-600 rounded px-2 py-1 text-sm w-full" /></td>
-                      <td className="px-4 py-3">
+                      <td data-label="Nombre" className="px-4 py-3"><input defaultValue={m.name} onChange={(e) => setForm({ ...form, name: e.target.value })} className="bg-gray-900 text-white border border-gray-600 rounded px-2 py-1 text-sm w-full" /></td>
+                      <td data-label="Puesto" className="px-4 py-3">
                         <select defaultValue={m.workstation_id ?? ''} onChange={(e) => setForm({ ...form, workstation_id: e.target.value || undefined })} className="bg-gray-900 text-white border border-gray-600 rounded px-2 py-1 text-sm">
                           <option value="">—</option>
                           {workstations.map((ws) => (
@@ -156,7 +156,7 @@ export function ModelsTab({ isClassic }: Props) {
                         </select>
                       </td>
                       {oeeEnabled && (
-                        <td className="px-4 py-3">
+                        <td data-label="Unidad" className="px-4 py-3">
                           <select defaultValue={m.unit_of_measure ?? ''} onChange={(e) => setForm({ ...form, unit_of_measure: (e.target.value || undefined) as ManufacturingModel['unit_of_measure'] })} className="bg-gray-900 text-white border border-gray-600 rounded px-2 py-1 text-sm">
                             <option value="">—</option>
                             <option value="piezas/h">Piezas/hora</option>
@@ -167,9 +167,9 @@ export function ModelsTab({ isClassic }: Props) {
                         </td>
                       )}
                       {oeeEnabled && (
-                        <td className="px-4 py-3"><input defaultValue={m.target_rate ?? ''} type="number" min="0" step="any" onChange={(e) => setForm({ ...form, target_rate: e.target.value ? parseFloat(e.target.value) : undefined })} className="bg-gray-900 text-white border border-gray-600 rounded px-2 py-1 text-sm w-24" /></td>
+                        <td data-label="Meta" className="px-4 py-3"><input defaultValue={m.target_rate ?? ''} type="number" min="0" step="any" onChange={(e) => setForm({ ...form, target_rate: e.target.value ? parseFloat(e.target.value) : undefined })} className="bg-gray-900 text-white border border-gray-600 rounded px-2 py-1 text-sm w-24" /></td>
                       )}
-                      <td className="px-4 py-3 text-gray-500 text-sm">—</td>
+                      <td data-label="Creado" className="px-4 py-3 text-gray-500 text-sm">—</td>
                       <td className="px-4 py-3 text-right space-x-2">
                         <button onClick={() => handleUpdate(m.id)} className="text-green-400 hover:text-green-300 text-sm">Guardar</button>
                         <button onClick={() => setEditing(null)} className="text-gray-400 hover:text-gray-300 text-sm">Cancelar</button>
@@ -177,11 +177,11 @@ export function ModelsTab({ isClassic }: Props) {
                     </>
                   ) : (
                     <>
-                      <td className="px-4 py-3 font-medium">{m.name}</td>
-                      <td className="px-4 py-3 text-sm text-gray-400">{workstations.find((ws) => ws.id === m.workstation_id)?.name ?? '—'}</td>
-                      {oeeEnabled && <td className="px-4 py-3 text-sm text-gray-400">{m.unit_of_measure ?? '—'}</td>}
-                      {oeeEnabled && <td className="px-4 py-3 text-sm text-gray-400">{m.target_rate ?? '—'}</td>}
-                      <td className="px-4 py-3 text-sm text-gray-400">{new Date(m.created_at).toLocaleDateString()}</td>
+                      <td data-label="Nombre" className="px-4 py-3 font-medium">{m.name}</td>
+                      <td data-label="Puesto" className="px-4 py-3 text-sm text-gray-400">{workstations.find((ws) => ws.id === m.workstation_id)?.name ?? '—'}</td>
+                      {oeeEnabled && <td data-label="Unidad" className="px-4 py-3 text-sm text-gray-400">{m.unit_of_measure ?? '—'}</td>}
+                      {oeeEnabled && <td data-label="Meta" className="px-4 py-3 text-sm text-gray-400">{m.target_rate ?? '—'}</td>}
+                      <td data-label="Creado" className="px-4 py-3 text-sm text-gray-400">{new Date(m.created_at).toLocaleDateString()}</td>
                       <td className="px-4 py-3 text-right space-x-2">
                         <button onClick={() => { setEditing(m.id); setForm({ name: m.name, unit_of_measure: m.unit_of_measure, target_rate: m.target_rate ?? undefined, workstation_id: m.workstation_id ?? undefined }); }} className="text-indigo-400 hover:text-indigo-300 text-sm">Editar</button>
                         <button onClick={() => handleDelete(m.id)} className="text-red-400 hover:text-red-300 text-sm">Eliminar</button>

@@ -99,7 +99,7 @@ export function UsersTab({ isClassic }: Props) {
 
   return (
     <div className={isClassic ? "bg-white rounded-lg border border-gray-200 shadow-sm" : "space-y-4"}>
-      <div className="flex items-center justify-between">
+      <div className={`flex flex-wrap items-center justify-between gap-2 ${isClassic ? 'px-4 py-2' : ''}`}>
         <div className="flex items-center gap-3">
           <h2 className={isClassic ? "text-sm font-semibold text-gray-700" : "text-lg font-semibold"}>Usuarios</h2>
           <HelpModal {...USERS_HELP} theme={isClassic ? "classic" : undefined} />
@@ -116,7 +116,7 @@ export function UsersTab({ isClassic }: Props) {
 
       {showCreate && (
         <div className={isClassic ? "bg-white border border-gray-200 rounded-lg p-4 shadow-sm" : "bg-gray-800/80 backdrop-blur-sm rounded-xl border border-gray-700 p-4 space-y-3"}>
-          <div className="grid grid-cols-3 gap-3">
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
             <input placeholder="Nombre" value={form.first_name} onChange={(e) => setForm({ ...form, first_name: e.target.value })} className={inputStyle} />
             <input placeholder="Apellidos" value={form.last_name} onChange={(e) => setForm({ ...form, last_name: e.target.value })} className={inputStyle} />
             <input placeholder="No. Ficha" type="number" value={form.employee_number} onChange={(e) => setForm({ ...form, employee_number: e.target.value })} className={inputStyle} />
@@ -151,7 +151,7 @@ export function UsersTab({ isClassic }: Props) {
         <div className={isClassic ? "px-4 py-8 text-center text-sm text-gray-400" : "text-center py-8 text-gray-400"}>Cargando...</div>
       ) : (
         <div className={isClassic ? "overflow-x-auto" : "bg-gray-800/80 backdrop-blur-sm rounded-xl border border-gray-700 overflow-hidden"}>
-          <table className="w-full">
+          <table className="tabla-fichas w-full">
             <thead>
               <tr className="border-b border-gray-700 text-left text-sm text-gray-400">
                 <th className="px-4 py-3">Nombre</th>
@@ -169,20 +169,20 @@ export function UsersTab({ isClassic }: Props) {
                 <tr key={u.id} className="border-b border-gray-700/50 hover:bg-gray-700/30 transition-colors">
                   {editing === u.id ? (
                     <>
-                      <td className="px-4 py-3 space-y-1">
+                      <td data-label="Nombre" className="px-4 py-3 space-y-1">
                         <input defaultValue={u.first_name ?? ''} placeholder="Nombre" onChange={(e) => setForm({ ...form, first_name: e.target.value })} className={`${inputStyle} w-full mb-1`} />
                         <input defaultValue={u.last_name ?? ''} placeholder="Apellidos" onChange={(e) => setForm({ ...form, last_name: e.target.value })} className={`${inputStyle} w-full`} />
                       </td>
-                      <td className="px-4 py-3"><input defaultValue={u.username} onChange={(e) => setForm({ ...form, username: e.target.value })} className={`${inputStyle} w-full`} /></td>
-                      <td className="px-4 py-3"><input defaultValue={u.employee_number ?? ''} type="number" onChange={(e) => setForm({ ...form, employee_number: e.target.value })} className={`${inputStyle} w-20`} /></td>
-                      <td className="px-4 py-3">
+                      <td data-label="Usuario" className="px-4 py-3"><input defaultValue={u.username} onChange={(e) => setForm({ ...form, username: e.target.value })} className={`${inputStyle} w-full`} /></td>
+                      <td data-label="Ficha" className="px-4 py-3"><input defaultValue={u.employee_number ?? ''} type="number" onChange={(e) => setForm({ ...form, employee_number: e.target.value })} className={`${inputStyle} w-20`} /></td>
+                      <td data-label="Rol" className="px-4 py-3">
                         <select defaultValue={u.role} onChange={(e) => setForm({ ...form, role: e.target.value as User['role'] })} className={`${inputStyle} w-full`}>
                           <option value="operario">Operario</option>
                           <option value="supervisor">Supervisor</option>
                           <option value="tenant_admin">Admin</option>
                         </select>
                       </td>
-                      <td className="px-4 py-3">
+                      <td data-label="Categoría" className="px-4 py-3">
                         <select defaultValue={u.operator_category ?? 'peon_especialista'} onChange={(e) => setForm({ ...form, operator_category: e.target.value })} className={`${inputStyle} w-full`}>
                           <option value="peon_especialista">Peón Especialista</option>
                           <option value="oficial_3">Oficial 3</option>
@@ -190,7 +190,7 @@ export function UsersTab({ isClassic }: Props) {
                           <option value="oficial_1">Oficial 1</option>
                         </select>
                       </td>
-                      <td className="px-4 py-3">
+                      <td data-label="Puesto" className="px-4 py-3">
                         <select defaultValue={u.default_workstation_id ?? ''} onChange={(e) => setForm({ ...form, default_workstation_id: e.target.value })} className={`${inputStyle} w-full`}>
                           <option value="">—</option>
                           {workstations.map((ws) => (
@@ -198,7 +198,7 @@ export function UsersTab({ isClassic }: Props) {
                           ))}
                         </select>
                       </td>
-                      <td className="px-4 py-3 text-gray-500 text-sm">—</td>
+                      <td data-label="Estado" className="px-4 py-3 text-gray-500 text-sm">—</td>
                       <td className="px-4 py-3 text-right space-x-2">
                         <button onClick={() => handleUpdate(u.id)} className="text-green-400 hover:text-green-300 text-sm">Guardar</button>
                         <button onClick={() => setEditing(null)} className="text-gray-400 hover:text-gray-300 text-sm">Cancelar</button>
@@ -206,10 +206,10 @@ export function UsersTab({ isClassic }: Props) {
                     </>
                   ) : (
                     <>
-                      <td className="px-4 py-3 text-sm">{u.first_name || u.last_name ? `${u.first_name ?? ''} ${u.last_name ?? ''}`.trim() : '—'}</td>
-                      <td className="px-4 py-3 font-medium">{u.username}</td>
-                      <td className="px-4 py-3 text-sm text-gray-400">{u.employee_number ?? '—'}</td>
-                      <td className="px-4 py-3">
+                      <td data-label="Nombre" className="px-4 py-3 text-sm">{u.first_name || u.last_name ? `${u.first_name ?? ''} ${u.last_name ?? ''}`.trim() : '—'}</td>
+                      <td data-label="Usuario" className="px-4 py-3 font-medium">{u.username}</td>
+                      <td data-label="Ficha" className="px-4 py-3 text-sm text-gray-400">{u.employee_number ?? '—'}</td>
+                      <td data-label="Rol" className="px-4 py-3">
                         <span className={`inline-flex items-center px-2 py-1 rounded-full text-xs font-medium ${
                           u.role === 'tenant_admin' ? 'bg-purple-900/50 text-purple-300' :
                           u.role === 'supervisor' ? 'bg-blue-900/50 text-blue-300' :
@@ -218,9 +218,9 @@ export function UsersTab({ isClassic }: Props) {
                           {{ tenant_admin: 'Admin', supervisor: 'Supervisor', operario: 'Operario' }[u.role]}
                         </span>
                       </td>
-                      <td className="px-4 py-3 text-sm text-gray-400">{{ peon_especialista: 'Peón Especialista', oficial_3: 'Oficial 3', oficial_2: 'Oficial 2', oficial_1: 'Oficial 1' }[u.operator_category ?? 'peon_especialista'] ?? '—'}</td>
-                      <td className="px-4 py-3 text-sm text-gray-400">{workstations.find((ws) => ws.id === u.default_workstation_id)?.name ?? '—'}</td>
-                      <td className="px-4 py-3">
+                      <td data-label="Categoría" className="px-4 py-3 text-sm text-gray-400">{{ peon_especialista: 'Peón Especialista', oficial_3: 'Oficial 3', oficial_2: 'Oficial 2', oficial_1: 'Oficial 1' }[u.operator_category ?? 'peon_especialista'] ?? '—'}</td>
+                      <td data-label="Puesto" className="px-4 py-3 text-sm text-gray-400">{workstations.find((ws) => ws.id === u.default_workstation_id)?.name ?? '—'}</td>
+                      <td data-label="Estado" className="px-4 py-3">
                         <button onClick={() => void handleToggleActive(u.id, u.is_active)} className={`px-2 py-1 rounded-full text-xs font-medium ${u.is_active ? 'bg-green-900/50 text-green-300 hover:bg-green-800/50' : 'bg-red-900/50 text-red-300 hover:bg-red-800/50'}`}>
                           {u.is_active ? 'Activo' : 'Inactivo'}
                         </button>

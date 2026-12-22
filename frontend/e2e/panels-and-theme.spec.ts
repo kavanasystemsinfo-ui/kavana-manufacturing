@@ -55,12 +55,35 @@ test.describe('Tema y rol de administración', () => {
     await expect(page.getByRole('heading', { name: /Panel (de Supervisión|Supervisor)/ })).toBeVisible({ timeout: 15000 });
   });
 
-  test('la pestaña Auditoría carga el historial', async ({ page }) => {
+  for (const diseno of ['Clásico', 'Moderno']) {
+    test(`la pestaña Auditoría carga el historial en ${diseno}`, async ({ page }) => {
+      await login(page, 'admin', 'admin123');
+      await page.getByRole('button', { name: diseno, exact: true }).click();
+      await page.getByRole('button', { name: 'Auditoría', exact: true }).click();
+      await expect(page.getByRole('heading', { name: 'Auditoría de configuración' })).toBeVisible();
+      await expect(page.getByText(/No hay cambios de configuración|de \d+ cambios/)).toBeVisible({ timeout: 15000 });
+    });
+  }
+
+  test('las cifras del Resumen abren su pestaña filtrada y el refresco sigue vivo', async ({ page }) => {
+    // El Resumen paraba el refresco de todo el panel al salir de él.
+    await login(page, '047', 'kavana');
+    await page.getByRole('button', { name: /^Pendientes/ }).click();
+    await expect(page.getByRole('button', { name: /ÓRDENES/ })).toHaveAttribute('aria-current', 'page');
+    await page.getByRole('button', { name: /PUESTOS/ }).click();
+    await page.waitForTimeout(1500);
+    await page.waitForRequest((r) => /workstations.*status/.test(r.url()), { timeout: 13000 });
+  });
+
+  test('en móvil, administración cabe en la pantalla y se llega a todas las secciones', async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
     await login(page, 'admin', 'admin123');
-    await page.getByRole('button', { name: 'Moderno', exact: true }).click();
-    await page.getByRole('tab', { name: /Configuración/ }).click();
-    await page.getByRole('tab', { name: 'Auditoría' }).click();
-    await expect(page.getByRole('heading', { name: 'Auditoría de configuración' })).toBeVisible();
-    await expect(page.getByText(/No hay cambios de configuración|de \d+ cambios/)).toBeVisible({ timeout: 15000 });
+    const seccion = page.getByLabel('Sección', { exact: true });
+    for (const clave of await seccion.locator('option').evaluateAll((o) => o.map((x) => (x as HTMLOptionElement).value))) {
+      await seccion.selectOption(clave);
+      await page.waitForTimeout(400);
+      const sobra = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
+      expect(sobra, `la sección ${clave} se sale de la pantalla`).toBeLessThanOrEqual(0);
+    }
   });
 });

@@ -19,3 +19,8 @@ export function formatDecimal(value: number | string | undefined | null): string
   if (!Number.isFinite(n)) return '0,00';
   return n.toLocaleString('es-ES', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 }
+
+/** Importe en euros. PostgreSQL devuelve los NUMERIC como texto («2.5000»), así que se admite. */
+export function formatEuros(valor: number | string | null | undefined): string {
+  return `${formatDecimal(valor)} €`;
+}
