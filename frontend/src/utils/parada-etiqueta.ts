@@ -9,6 +9,7 @@ const NOMBRES: Record<string, string> = {
   limpieza: 'Limpieza',
   ajuste_linea: 'Ajuste de línea',
   falta_material: 'Falta de material',
+  linea_parada: 'Línea parada',
   averia_menor: 'Avería menor',
   averia: 'Avería',
 };

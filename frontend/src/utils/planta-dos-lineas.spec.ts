@@ -36,10 +36,35 @@ describe('planta de dos líneas', () => {
     }
   });
 
+  it('las mezcladoras preparan toda la masa que gasta su extrusora, orden a orden, y poco más', () => {
+    const suma = (puesto: string, ordenId: string) => planta.partes
+      .filter((p) => p.puesto === puesto && p.ordenId === ordenId)
+      .reduce((s, p) => ({ hecho: s.hecho + p.producido, bueno: s.bueno + p.producido - p.defectos }), { hecho: 0, bueno: 0 });
+    for (const [mezcladora, extrusora] of [['MEZ-01', 'EXT-01'], ['MEZ-02', 'EXT-02']]) {
+      const ordenes = new Set(planta.partes.filter((p) => p.puesto === extrusora).map((p) => p.ordenId));
+      expect(new Set(planta.partes.filter((p) => p.puesto === mezcladora).map((p) => p.ordenId))).toEqual(ordenes);
+      for (const id of ordenes) {
+        const gastado = suma(extrusora, id).hecho;
+        const masa = suma(mezcladora, id);
+        expect(masa.bueno).toBeGreaterThanOrEqual(gastado);
+        expect(masa.hecho).toBeLessThanOrEqual(gastado * 1.03 + 1);
+      }
+    }
+  });
+
+  it('las mezcladoras no van más deprisa que su línea', () => {
+    const velocidad = new Map<string, number>(modelo.LINEAS.flatMap((l: { modelos: { nombre: string; velocidad: number }[] }) => l.modelos.map((m) => [m.nombre, m.velocidad])));
+    const ordenes = new Map(planta.ordenes.map((o) => [o.id, o]));
+    for (const p of planta.partes.filter((x) => x.puesto.startsWith('MEZ') && x.tipo === 'produccion')) {
+      const horas = (p.fin.getTime() - p.inicio.getTime()) / 3600000;
+      expect(p.producido).toBeLessThanOrEqual(velocidad.get(ordenes.get(p.ordenId)!.modelo)! * horas + 1);
+    }
+  });
+
   it('nadie está en dos sitios a la vez ni trabaja más de un turno al día', () => {
     const porOperario = new Map<string, Parte[]>();
     for (const p of planta.partes) porOperario.set(p.operario, [...(porOperario.get(p.operario) ?? []), p]);
-    expect(porOperario.size).toBe(24);
+    expect(porOperario.size).toBe(27);
     for (const partes of porOperario.values()) {
       partes.sort((a, b) => a.inicio.getTime() - b.inicio.getTime());
       let entrada = partes[0].inicio.getTime();

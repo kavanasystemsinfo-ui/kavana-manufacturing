@@ -22,14 +22,17 @@ El modelo vive en `scripts/planta-dos-lineas.cjs`. Las velocidades, los tiempos 
 estimaciones, no datos de una fábrica real.
 
 - **Línea 1** (EXT-01, SAZ-01, PES-01), 5.400 bolsas/h. **Línea 2** (EXT-02, SAZ-02, PES-02), 3.600 bolsas/h.
-  Mezclas (MEZ-01, MEZ-02) y control (CTL-01) trabajan por turnos para las dos. LAB-01 está inactivo.
+  Control (CTL-01) alterna una hora con cada una. LAB-01 está inactivo.
+- **Mezclas**: MEZ-01 prepara la masa de la línea 1 y MEZ-02 la de la línea 2. Hacen lo que gasta su extrusora más
+  su merma (0,5 a 1,8 %), contado en bolsas equivalentes. Un ajuste corto de la extrusora lo absorbe la tolva; si la
+  extrusora se avería o cambia de producto, la mezcladora también para.
 - **Solo cuentan las bolsas de PES-01 y PES-02** (`workstations.counts_output`). Los demás puestos apuntan tiempo,
   paradas y su propia cantidad para el OEE, pero no suman en la orden ni en la producción diaria.
 - Una orden en marcha por línea, de 20.000 a 90.000 bolsas, que cruza turnos y se cierra al llegar a su cantidad.
   La excepción son los Pellets de 500 g: 250 kg/h son 500 bolsas/h, así que sus órdenes son de 3.000 a 6.000.
 - Cambio de producto: 30 minutos. Tras el producto con alérgenos (queso), 90 minutos de limpieza; va al final de la semana.
 - Una parada larga en una máquina para a las que van detrás.
-- 24 operarios en tres equipos de ocho que rotan de turno cada semana. Los sábados de refuerzo abre solo la línea 1.
+- 27 operarios en tres equipos de nueve que rotan de turno cada semana. Los sábados de refuerzo abre solo la línea 1.
 - Las incidencias salen de las averías largas, más una o dos de calidad por semana. Como mucho hay una bloqueante abierta.
 - Las envasadoras hacen un control de calidad al arrancar la orden, cada hora de marcha y a los 15 minutos si hay que
   repetir: cinco pesos, sellado, fecha y lote. Los no conformes son los que ya cuentan las incidencias de peso y de fecha.
@@ -55,6 +58,7 @@ Con las migraciones 047 y 048 aplicadas:
 export PGHOST=... PGPASSWORD=... PGDATABASE=kavana_mes
 node scripts/preparar-planta-dos-lineas.cjs            # ritmos, plantilla y puestos; no borra nada
 node scripts/preparar-planta-dos-lineas.cjs --calidad  # solo enciende el control de calidad en una planta ya montada; no borra nada
+node scripts/preparar-planta-dos-lineas.cjs --mezclas  # planta ya montada: alta de los tres operarios y BORRA los partes simulados de MEZ-01 y MEZ-02 (copia antes, y --todo después)
 node scripts/preparar-planta-dos-lineas.cjs --rehacer  # además BORRA las órdenes del simulador y las pendientes viejas (sacar copia antes)
 node scripts/simulate-manufacturing-demo.cjs --todo    # carga desde el 2026-11-16
 node scripts/simulate-manufacturing-demo.cjs           # lo que lanza el cron

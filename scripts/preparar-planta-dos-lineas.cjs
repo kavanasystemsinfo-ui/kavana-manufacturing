@@ -3,6 +3,8 @@
 //
 //   node preparar-planta-dos-lineas.cjs             -> catálogos y plantilla; no borra nada
 //   node preparar-planta-dos-lineas.cjs --calidad   -> solo el control de calidad (T-205, migración 048); no borra nada
+//   node preparar-planta-dos-lineas.cjs --mezclas   -> una mezcladora por línea (T-213): BORRA los partes simulados de MEZ-01 y
+//                                                      MEZ-02; después hay que lanzar el simulador con --todo
 //   node preparar-planta-dos-lineas.cjs --rehacer   -> además BORRA el histórico simulado anterior
 //
 // --rehacer es irreversible: antes hay que sacar una copia de la base. Quita las órdenes
@@ -22,6 +24,7 @@ const NUEVOS = [
   ['op16', 'Sergio', 'Molina'], ['op17', 'Amparo', 'Soler'], ['op18', 'Iván', 'Cortés'], ['op19', 'Teresa', 'Vidal'],
   ['op20', 'Óscar', 'Benítez'], ['op21', 'Rosa', 'Marín'], ['op22', 'Hugo', 'Serrano'], ['op23', 'Patricia', 'Gil'],
   ['op24', 'Andrés', 'Tomás'], ['op25', 'Silvia', 'Roca'], ['op26', 'Joan', 'Peris'], ['op27', 'Carmen', 'Lozano'],
+  ['op28', 'Marcos', 'Navarro'], ['op29', 'Elena', 'Cuenca'], ['op30', 'Vicent', 'Sanchis'],
 ];
 
 /** Nadie entra con estos usuarios: la contraseña es aleatoria y no se guarda. */
@@ -63,6 +66,38 @@ async function prepararSoloCalidad(c) {
   }
 }
 
+/** Da de alta a los operarios que falten. Con fecha antigua: la limpieza de visitantes borra a los de los últimos 14 días. */
+async function altaOperarios(c) {
+  let altas = 0;
+  for (const [usuario, nombre, apellido] of NUEVOS) {
+    const r = await c.query(
+      `INSERT INTO users (tenant_id, username, password_hash, role, first_name, last_name, employee_number, is_active, created_at)
+       SELECT $1::bigint, $2::text, $3, 'operario', $4, $5, $6, true, '2026-10-06T10:00:00Z'
+        WHERE NOT EXISTS (SELECT 1 FROM users WHERE tenant_id = $1::bigint AND username = $2::text)`,
+      [TENANT, usuario, claveInservible(), nombre, apellido, 1100 + Number(usuario.slice(2))]);
+    altas += r.rowCount;
+  }
+  return altas;
+}
+
+/** Una mezcladora por línea: quita los partes simulados de antes, que se solaparían con los nuevos. Los de visitantes se quedan. */
+async function prepararMezclas(c) {
+  await c.query('BEGIN');
+  try {
+    const operarios = await altaOperarios(c);
+    const partes = await c.query(
+      `DELETE FROM production_work_blocks b USING orders o, users u, workstations w
+        WHERE b.tenant_id = $1 AND o.tenant_id = b.tenant_id AND o.id = b.order_id AND o.created_by = 'system'
+          AND u.tenant_id = b.tenant_id AND u.id = b.operator_id AND NOT (u.username = ANY($2))
+          AND w.tenant_id = b.tenant_id AND w.id = b.workstation_id AND w.code IN ('MEZ-01', 'MEZ-02')`, [TENANT, PUBLICOS]);
+    await c.query('COMMIT');
+    return { operarios, partesDeMezclaBorrados: partes.rowCount };
+  } catch (e) {
+    await c.query('ROLLBACK');
+    throw e;
+  }
+}
+
 async function prepararPlanta(c, { rehacer = false } = {}) {
   const hecho = {};
   await c.query('BEGIN');
@@ -97,16 +132,7 @@ async function prepararPlanta(c, { rehacer = false } = {}) {
     // El laboratorio analiza muestras, no produce: fuera de los puestos en marcha, sin borrarlo.
     await c.query(`UPDATE workstations SET status = 'inactive' WHERE tenant_id = $1 AND code = 'LAB-01'`, [TENANT]);
 
-    // Con fecha de alta antigua: la limpieza de visitantes borra a los usuarios de los últimos 14 días.
-    hecho.operarios = 0;
-    for (const [usuario, nombre, apellido] of NUEVOS) {
-      const r = await c.query(
-        `INSERT INTO users (tenant_id, username, password_hash, role, first_name, last_name, employee_number, is_active, created_at)
-         SELECT $1::bigint, $2::text, $3, 'operario', $4, $5, $6, true, '2026-10-06T10:00:00Z'
-          WHERE NOT EXISTS (SELECT 1 FROM users WHERE tenant_id = $1::bigint AND username = $2::text)`,
-        [TENANT, usuario, claveInservible(), nombre, apellido, 1100 + Number(usuario.slice(2))]);
-      hecho.operarios += r.rowCount;
-    }
+    hecho.operarios = await altaOperarios(c);
     // El operario público entra en una envasadora: es donde se cuentan las bolsas.
     await c.query(
       `UPDATE users SET default_workstation_id = (SELECT id FROM workstations WHERE tenant_id = $1 AND code = 'PES-01')
@@ -120,12 +146,16 @@ async function prepararPlanta(c, { rehacer = false } = {}) {
   }
 }
 
-module.exports = { prepararPlanta, prepararSoloCalidad };
+module.exports = { prepararPlanta, prepararSoloCalidad, prepararMezclas };
 
 if (require.main === module) {
   const c = getClient();
   c.connect()
-    .then(() => (process.argv.includes('--calidad') ? prepararSoloCalidad(c) : prepararPlanta(c, { rehacer: process.argv.includes('--rehacer') })))
+    .then(() => {
+      if (process.argv.includes('--mezclas')) return prepararMezclas(c);
+      if (process.argv.includes('--calidad')) return prepararSoloCalidad(c);
+      return prepararPlanta(c, { rehacer: process.argv.includes('--rehacer') });
+    })
     .then((r) => { console.log('✅ Planta preparada:', JSON.stringify(r)); return c.end(); })
     .catch((e) => { console.error('FATAL:', e.message.slice(0, 300)); process.exit(1); });
 }
