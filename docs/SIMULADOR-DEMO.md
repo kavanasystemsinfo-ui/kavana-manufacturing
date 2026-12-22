@@ -58,6 +58,7 @@ Con las migraciones 047 y 048 aplicadas:
 export PGHOST=... PGPASSWORD=... PGDATABASE=kavana_mes
 node scripts/preparar-planta-dos-lineas.cjs            # ritmos, plantilla y puestos; no borra nada
 node scripts/preparar-planta-dos-lineas.cjs --calidad  # solo enciende el control de calidad en una planta ya montada; no borra nada
+node scripts/preparar-planta-dos-lineas.cjs --nombres  # solo los nombres de mezcladoras y sazonadores; no borra nada
 node scripts/preparar-planta-dos-lineas.cjs --mezclas  # planta ya montada: alta de los tres operarios y BORRA los partes simulados de MEZ-01 y MEZ-02 (copia antes, y --todo después)
 node scripts/preparar-planta-dos-lineas.cjs --rehacer  # además BORRA las órdenes del simulador y las pendientes viejas (sacar copia antes)
 node scripts/simulate-manufacturing-demo.cjs --todo    # carga desde el 2026-11-16
