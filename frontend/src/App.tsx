@@ -15,54 +15,15 @@ import { getSubdomain, getTenantFromUrl } from './utils/subdomain.js';
 import { MobilePhotoUpload } from './pages/MobilePhotoUpload.js';
 import { ManufacturingLanding } from './components/ManufacturingLanding.js';
 import { OfflineBanner } from './components/ui/OfflineBanner.js';
-import { limpiarSesionLocal } from './utils/session.js';
+import { getInitialAuth, type AuthState } from './utils/sesion-inicial.js';
 
-interface AuthState {
-  token: string;
-  tenantId: string;
-  userId: string;
-  role: string;
-  tenantName: string;
+/** Cada rol ve su panel, también al entrar por la raíz (antes salía siempre el de operario). */
+function PanelDelRol({ role }: { role: string }) {
+  const classic = useThemeStore((s) => s.theme) === 'classic';
+  if (role === 'operario') return classic ? <ClassicOperatorPanel /> : <OperatorPanel />;
+  if (role === 'supervisor') return classic ? <ClassicSupervisorPanel /> : <SupervisorPanel />;
+  return classic ? <ClassicAdminPanel /> : <AdminPanel />;
 }
-
-// FIX 2026-08-21 (P0): la sesión ya NO se reconstruye desde localStorage.
-// Antes el rol y el tenant que deciden qué panel se muestra se leían de
-// localStorage sin validar nada: en un quiosco compartido cualquiera podía
-// escribirse role=admin y saltarse pantallas. Ahora la ÚNICA fuente de
-// sesión es el JWT (firmado por el backend); rol/tenant/userId se decodifican
-// del payload del token. Si no hay token válido, se muestra login.
-function decodeJwtPayload(token: string): Record<string, unknown> | null {
-  try {
-    const parts = token.split('.');
-    if (parts.length !== 3) return null;
-    const payload = JSON.parse(atob(parts[1].replace(/-/g, '+').replace(/_/g, '/')));
-    if (typeof payload !== 'object' || payload === null) return null;
-    // exp obligatoria a nivel de UI también: un token caducado no da sesión.
-    if (typeof payload.exp === 'number' && Date.now() / 1000 > payload.exp) return null;
-    return payload as Record<string, unknown>;
-  } catch {
-    return null;
-  }
-}
-
-function getInitialAuth(): AuthState | null {
-  const token = localStorage.getItem('kavana_dev_token');
-  if (!token) return null;
-  const payload = decodeJwtPayload(token);
-  if (!payload) {
-    // Token ausente/mutilado/caducado: limpiar restos y forzar login.
-    limpiarSesionLocal();
-    return null;
-  }
-  return {
-    token,
-    tenantId: String(payload.tenant_id ?? ''),
-    userId: String(payload.sub ?? ''),
-    role: String(payload.role ?? ''),
-    tenantName: localStorage.getItem('kavana_tenant_name') ?? '',
-  };
-}
-
 
 export function AppRoutes() {
   const theme = useThemeStore((s) => s.theme);
@@ -120,16 +81,7 @@ export function AppRoutes() {
     if (!auth || auth.tenantId !== urlTenant) {
       return <TenantLogin subdomain={subdomain} onLogin={handleLogin} />;
     }
-    return (
-      <>
-        {auth.role === 'operario'
-          ? (theme === 'classic' ? <ClassicOperatorPanel /> : <OperatorPanel />)
-          : auth.role === 'supervisor'
-            ? (theme === 'classic' ? <ClassicSupervisorPanel /> : <SupervisorPanel />)
-            : (theme === 'classic' ? <ClassicAdminPanel /> : <AdminPanel />)
-        }
-      </>
-    );
+    return <PanelDelRol role={auth.role} />;
   }
 
   // URL-based tenant access (e.g., /megalux)
@@ -137,16 +89,7 @@ export function AppRoutes() {
     if (!auth) {
       return <TenantLogin subdomain={urlTenant} onLogin={handleLogin} />;
     }
-    return (
-      <>
-        {auth.role === 'operario'
-          ? (theme === 'classic' ? <ClassicOperatorPanel /> : <OperatorPanel />)
-          : auth.role === 'supervisor'
-            ? (theme === 'classic' ? <ClassicSupervisorPanel /> : <SupervisorPanel />)
-            : (theme === 'classic' ? <ClassicAdminPanel /> : <AdminPanel />)
-        }
-      </>
-    );
+    return <PanelDelRol role={auth.role} />;
   }
 
   // Default: show login
@@ -171,11 +114,7 @@ export function AppRoutes() {
     );
   }
 
-  return (
-    <>
-      {theme === 'classic' ? <ClassicOperatorPanel /> : <OperatorPanel />}
-    </>
-  );
+  return <PanelDelRol role={auth.role} />;
 }
 
 /**

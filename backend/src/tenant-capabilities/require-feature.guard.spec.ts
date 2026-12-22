@@ -3,7 +3,9 @@ import { Reflector } from '@nestjs/core';
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { RequireFeatureGuard } from './require-feature.guard.js';
 import { TenantCapabilitiesService } from './tenant-capabilities.service.js';
-import { REQUIRED_FEATURE_KEY } from './require-feature.decorator.js';
+import { OeeController } from '../oee/oee.controller.js';
+import { QualityController } from '../quality/quality.controller.js';
+import { CostController } from '../cost/cost.controller.js';
 
 // Mock del storage de contexto (AsyncLocalStorage)
 vi.mock('../auth/tenant-context.storage.js', () => ({
@@ -12,13 +14,13 @@ vi.mock('../auth/tenant-context.storage.js', () => ({
 
 describe('RequireFeatureGuard', () => {
   let guard: RequireFeatureGuard;
-  let reflectorMock: { get: any };
+  let reflectorMock: { getAllAndOverride: any };
   let capabilitiesMock: { isModuleEnabled: any };
   let contextMock: ExecutionContext;
 
   beforeEach(() => {
     reflectorMock = {
-      get: vi.fn(),
+      getAllAndOverride: vi.fn(),
     };
     capabilitiesMock = {
       isModuleEnabled: vi.fn(),
@@ -30,6 +32,7 @@ describe('RequireFeatureGuard', () => {
 
     contextMock = {
       getHandler: vi.fn(),
+      getClass: vi.fn(),
     } as unknown as ExecutionContext;
   });
 
@@ -38,7 +41,7 @@ describe('RequireFeatureGuard', () => {
   });
 
   it('debería permitir el acceso si el controlador no tiene el decorador @RequireFeature (Fase Roja: forzamos fallo temporal)', async () => {
-    reflectorMock.get.mockReturnValue(undefined);
+    reflectorMock.getAllAndOverride.mockReturnValue(undefined);
 
     const result = await guard.canActivate(contextMock);
 
@@ -47,7 +50,7 @@ describe('RequireFeatureGuard', () => {
   });
 
   it('debería lanzar ForbiddenException si el módulo está desactivado para el tenant', async () => {
-    reflectorMock.get.mockReturnValue('oee_module');
+    reflectorMock.getAllAndOverride.mockReturnValue('oee_module');
     capabilitiesMock.isModuleEnabled.mockResolvedValue(false);
 
     await expect(guard.canActivate(contextMock)).rejects.toThrow(ForbiddenException);
@@ -57,10 +60,46 @@ describe('RequireFeatureGuard', () => {
   });
 
   it('debería permitir el acceso si el módulo está activado', async () => {
-    reflectorMock.get.mockReturnValue('oee_module');
+    reflectorMock.getAllAndOverride.mockReturnValue('oee_module');
     capabilitiesMock.isModuleEnabled.mockResolvedValue(true);
 
     const result = await guard.canActivate(contextMock);
     expect(result).toBe(true);
   });
+});
+
+// El decorador está puesto en la CLASE y el guard solo miraba el método: con
+// simulaciones salía verde y en producción no se aplicaba nunca (T-201).
+describe('RequireFeatureGuard sobre los controladores reales', () => {
+  const isModuleEnabled = vi.fn();
+  const guard = new RequireFeatureGuard(
+    new Reflector(),
+    { isModuleEnabled } as unknown as TenantCapabilitiesService,
+  );
+  const contexto = (clase: { prototype: object }, metodo: string) => ({
+    getClass: () => clase,
+    getHandler: () => (clase.prototype as Record<string, unknown>)[metodo],
+  }) as unknown as ExecutionContext;
+
+  beforeEach(() => {
+    isModuleEnabled.mockReset();
+    isModuleEnabled.mockImplementation(async (_t: unknown, modulo: string) => modulo === 'core_mes');
+  });
+
+  it.each([
+    [OeeController, 'getOeeSummary'],
+    [OeeController, 'getDowntimeBreakdown'],
+    [QualityController, 'createCheck'],
+    [CostController, 'createEntry'],
+  ])('con el módulo apagado, %o.%s no responde', async (clase, metodo) => {
+    expect((clase.prototype as unknown as Record<string, unknown>)[metodo]).toBeTypeOf('function');
+    await expect(guard.canActivate(contexto(clase, metodo))).rejects.toThrow(ForbiddenException);
+  });
+
+  it.each(['getOeeByWorkstation', 'getLiveTimeline'])(
+    '%s es del núcleo: alimenta Resumen y Línea en vivo aunque OEE esté apagado',
+    async (metodo) => {
+      await expect(guard.canActivate(contexto(OeeController, metodo))).resolves.toBe(true);
+    },
+  );
 });

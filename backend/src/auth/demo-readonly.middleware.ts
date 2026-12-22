@@ -10,8 +10,12 @@ import { getTenantContext } from './tenant-context.storage.js';
 //     incidencia, que es el gesto estrella de los paneles (arrastrar la tarjeta
 //     de una columna a otra). El resto de ediciones sigue bloqueado: un visitante
 //     no renombra puestos, ni cambia usuarios, ni toca utillajes o materiales.
-//   - POST: permitido. Lo que crea el visitante caduca a las 24h con la
-//     regeneración diaria (simulate-daily).
+//     Desde T-201 el cuerpo solo puede llevar `status`: por esa puerta se colaban
+//     el título de una incidencia o el puesto de una orden.
+//   - POST: permitido solo en lo que luego borra scripts/limpiar-demo-visitantes.cjs
+//     (órdenes, incidencias, fotos, usuarios) y en registrar partes. Un puesto o un
+//     modelo creado por un visitante se quedaba para siempre y el simulador lo usaba.
+//     Es una lista de permitidos: una ruta nueva nace bloqueada en la demo.
 // Un movimiento de estado sí queda guardado, así que el visitante siguiente ve
 // la fábrica en el punto donde la dejó el anterior. Se asume: es una demo, y lo
 // que se rompe por no poder mover nada es la demostración entera.
@@ -23,6 +27,8 @@ const DEMO_TENANT_IDS = new Set([1n, 100n]);
 const BLOCKED_METHODS = new Set(['DELETE']);
 const STATE_CHANGE_METHODS = new Set(['PUT', 'PATCH']);
 const STATE_CHANGE_PATHS = /\/(orders|incidencias)\/[0-9a-fA-F-]{36}\/?$/;
+const POST_PATHS =
+  /^\/api\/v1\/(orders|users|incidencias|incidencias\/upload-session|production\/orders|production\/orders\/[^/]+\/transition|production\/time-logs\/sync)\/?$/;
 
 
 @Injectable()
@@ -38,7 +44,7 @@ export class DemoReadOnlyMiddleware implements NestMiddleware {
         response.status(403).json({
           statusCode: 403,
           message:
-            'Demo de solo lectura: el histórico no se puede borrar ni el catálogo modificar. Sí puedes mover órdenes e incidencias; lo que crees caduca a las 24h.',
+            'Demo de solo lectura: aquí no se pueden borrar datos ni cambiar la configuración o los catálogos. Sí puedes crear y mover órdenes e incidencias y registrar partes; lo que crees se borra solo.',
         });
         return;
       }
@@ -53,10 +59,19 @@ export class DemoReadOnlyMiddleware implements NestMiddleware {
     if (BLOCKED_METHODS.has(method)) {
       return true;
     }
+    const path = (request.originalUrl ?? request.url ?? '').split('?')[0];
+    if (method === 'POST') {
+      return !POST_PATHS.test(path);
+    }
     if (!STATE_CHANGE_METHODS.has(method)) {
       return false;
     }
-    const path = (request.originalUrl ?? request.url ?? '').split('?')[0];
-    return !STATE_CHANGE_PATHS.test(path);
+    return !STATE_CHANGE_PATHS.test(path) || !this.soloEstado(request.body);
+  }
+
+  private soloEstado(body: unknown): boolean {
+    if (typeof body !== 'object' || body === null) return false;
+    const claves = Object.keys(body);
+    return claves.length === 1 && claves[0] === 'status';
   }
 }

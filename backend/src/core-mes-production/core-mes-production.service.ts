@@ -11,6 +11,9 @@ import { TenantCapabilitiesService } from '../tenant-capabilities/tenant-capabil
 import { buildCustomFieldsZodSchema, type CustomFieldDefinition } from '../common/custom-fields.js';
 import { validateOrderTransition, type OrderStatus } from '../orders/order-state-machine.js';
 
+/** Margen para relojes de tablet adelantados al rechazar partes con fin en el futuro. */
+const MARGEN_RELOJ_MS = 10 * 60 * 1000;
+
 @Injectable()
 export class CoreMesProductionService {
   constructor(
@@ -132,6 +135,10 @@ WHERE tenant_id = $1::bigint AND id = $2::uuid
         throw new BadRequestException('The requested production order does not exist or you do not have permission.');
       }
 
+      if (new Date(dto.end_time).getTime() > Date.now() + MARGEN_RELOJ_MS) {
+        throw new BadRequestException('La hora de fin del parte todavía no ha llegado. Revisa las horas.');
+      }
+
       // Quién firma el parte no lo decide el cuerpo de la petición: se resuelve
       // contra el token y contra los usuarios activos de la planta antes de
       // mirar nada más.
@@ -161,6 +168,10 @@ WHERE tenant_id = $1::bigint AND id = $2::uuid
           [tenantId, dto.order_id],
         );
         return { synced: true, client_event_id: dto.id, order: existingOrder.rows[0] };
+      }
+
+      if (order.status === 'cancelled') {
+        throw new BadRequestException('Esta orden está anulada: no admite partes.');
       }
 
       const overlapCheck = await client.query(
@@ -253,6 +264,10 @@ WHERE tenant_id = $1::bigint AND id = $2::uuid
       };
     }).catch((error) => {
       if (error instanceof BadRequestException) throw error;
+      // Solo es culpa del parte si la base rechaza el dato (clases 22 y 23). Una
+      // caída o un corte se devuelve como 5xx para que la tablet lo reintente.
+      const code = String((error as { code?: unknown } | null)?.code ?? '');
+      if (!/^2[23]/.test(code)) throw error;
       const message = error instanceof Error ? error.message : String(error);
       throw new BadRequestException(`Sync operation failed: ${message}`);
     });

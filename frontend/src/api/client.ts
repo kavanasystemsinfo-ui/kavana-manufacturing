@@ -18,6 +18,14 @@ export class SesionCaducadaError extends Error {
   }
 }
 
+/** El servidor contestó con un error. Sin esta clase, un corte de red y un rechazo eran indistinguibles. */
+export class ApiError extends Error {
+  constructor(message: string, readonly status: number) {
+    super(message);
+    this.name = 'ApiError';
+  }
+}
+
 /** `timeoutMs` permite esperar más en las cargas de pantalla, donde el servidor puede estar arrancando en frío. */
 export async function callApiWithTimeout<T>(url: string, options: RequestInit = {}, timeoutMs: number = API_TIMEOUT_MS): Promise<T> {
   const controller = new AbortController();
@@ -53,7 +61,7 @@ export async function callApiWithTimeout<T>(url: string, options: RequestInit = 
       } catch (e) {
         // ignore parse error
       }
-      throw new Error(errorMsg);
+      throw new ApiError(errorMsg, response.status);
     }
 
     if (response.status === 204) {

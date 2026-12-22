@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { useHmiStore, triggerSyncEngine } from '../store/hmi-store.js';
 import { mapCustomFieldsToUI } from '../utils/customFieldsMapper.js';
 import { toHHMM } from '../utils/quick-block.js';
+import { tramoDelParte } from '../utils/tramo-parte.js';
 import { buildPayload } from '../utils/custom-field-values.js';
 import {
   useStartTime,
@@ -149,13 +150,6 @@ export function useOperatorPanel(): OperatorPanelState {
     }
   }, [hmi.activeOrder?.custom_fields]);
 
-  const parseTimeStr = (timeStr: string) => {
-    const [h, m] = timeStr.split(':').map(Number);
-    const d = new Date();
-    d.setHours(h || 0, m || 0, 0, 0);
-    return d;
-  };
-
   const handleRegisterBlock = async (e: React.FormEvent) => {
     e.preventDefault();
     setErrorMsg('');
@@ -163,12 +157,10 @@ export function useOperatorPanel(): OperatorPanelState {
     const endTime = endTimeInput || toHHMM(new Date());
     const timeError = validateWorkBlockTimes(startTime, endTime);
     if (timeError) { setErrorMsg(timeError); return; }
-    const startD = parseTimeStr(startTime);
-    const endD = parseTimeStr(endTime);
-    if (endD < startD) endD.setDate(endD.getDate() + 1);
-    if (endD <= startD) { setErrorMsg('La hora de fin debe ser posterior a la de inicio.'); return; }
+    const tramo = tramoDelParte(startTime, endTime);
+    if (!tramo) { setErrorMsg('La hora de fin todavía no ha llegado. Revisa las horas.'); return; }
     if (!producedQuantity || Number(producedQuantity) < 0) { setErrorMsg('Indica cuántas piezas buenas has hecho en este bloque.'); return; }
-    await hmi.registerWorkBlock('produccion', startD.toISOString(), endD.toISOString(), null, Number(producedQuantity), Number(defectQuantity), observations.trim() || null);
+    await hmi.registerWorkBlock('produccion', tramo.inicio.toISOString(), tramo.fin.toISOString(), null, Number(producedQuantity), Number(defectQuantity), observations.trim() || null);
     
     // Guardar último bloque para "Repetir"
     setLastBlock({

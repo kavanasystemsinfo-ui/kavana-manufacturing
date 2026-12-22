@@ -41,6 +41,8 @@ const PROD_FILES = [
   'LoginPage.tsx',
   'TenantLogin.tsx',
   'components/AiAdvisorChat.tsx',
+  'components/OeeDashboard.tsx',
+  'components/tabs/AuditoriaTab.tsx',
 ];
 
 describe('Contrato de rutas /api/v1 en todo el frontend', () => {

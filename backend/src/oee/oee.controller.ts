@@ -23,7 +23,10 @@ export class OeeController {
     return this.oeeService.getOeeSummary(workstationId, startDate, endDate);
   }
 
+  // Estas dos alimentan Resumen y Línea en vivo, que ve cualquier planta: van con
+  // el núcleo. El detalle por puesto sigue dependiendo del módulo OEE.
   @Get('workstations')
+  @RequireFeature('core_mes')
   async getOeeByWorkstation(
     @Query('startDate') startDate: string,
     @Query('endDate') endDate: string,
@@ -32,6 +35,7 @@ export class OeeController {
   }
 
   @Get('live-timeline')
+  @RequireFeature('core_mes')
   async getLiveTimeline(
     @Query('startDate') startDate: string,
     @Query('endDate') endDate: string,

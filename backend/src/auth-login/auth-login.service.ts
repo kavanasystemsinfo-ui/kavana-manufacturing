@@ -134,21 +134,37 @@ export class AuthLoginService {
   }
 
   async loginByTenant(subdomain: string, username: string, password: string): Promise<LoginResult> {
+    // Misma protección que login(). La planta va en la clave: el mismo usuario
+    // puede existir en varias.
+    const key = `${subdomain}:${username.trim().toLowerCase()}`;
+    if (this.isLocked(key)) {
+      throw new HttpException('Cuenta temporalmente bloqueada por intentos fallidos. Espera unos minutos.', 429);
+    }
     if (subdomain === 'demo') {
       const owner = await this.tryOwnerLogin(username, password);
-      if (owner === 'fail') throw new UnauthorizedException('Invalid credentials.');
-      if (owner) return owner;
+      if (owner === 'fail') {
+        this.recordFailure(key);
+        throw new UnauthorizedException('Invalid credentials.');
+      }
+      if (owner) {
+        this.recordSuccess(key);
+        return owner;
+      }
     }
     const r = await postgresPool.query(`${CONSULTA_LOGIN_POR_PLANTA} LIMIT 1`, [subdomain, username]);
 
     if (r.rowCount === 0) {
+      this.recordFailure(key);
       throw new UnauthorizedException('Invalid credentials.');
     }
     const user = r.rows[0];
 
     if (!this.verifyPassword(password, user.password_hash)) {
+      this.recordFailure(key);
       throw new UnauthorizedException('Invalid credentials.');
     }
+    this.recordSuccess(key);
+    await this.rehashIfLegacy(user.id, password, user.password_hash);
 
     const token = this.generateToken(Number(user.tenant_id), user.id, user.role);
 

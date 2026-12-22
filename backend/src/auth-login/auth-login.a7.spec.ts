@@ -146,3 +146,28 @@ describe('AuthLoginService — migración legacy sha256 → scrypt (A7)', () => 
     expect(updates.length).toBe(0);
   });
 });
+
+// La pantalla de acceso usa este camino, y no contaba los fallos: solo lo frenaba
+// el límite por IP, que se esquiva falseando X-Forwarded-For (T-201).
+describe('AuthLoginService.loginByTenant — mismo bloqueo por cuenta', () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    service.resetAccountLocks();
+  });
+
+  it('5 fallos seguidos bloquean la cuenta aunque luego acierte', async () => {
+    queryReturns(mockUserRow().rows);
+    for (let i = 0; i < 5; i++) {
+      await expect(service.loginByTenant('acme', 'admin', 'mala')).rejects.toMatchObject({ status: 401 });
+    }
+    await expect(service.loginByTenant('acme', 'Admin ', 'correct-horse')).rejects.toMatchObject({ status: 429 });
+  });
+
+  it('el bloqueo de una planta no afecta al mismo usuario de otra', async () => {
+    queryReturns(mockUserRow().rows);
+    for (let i = 0; i < 5; i++) {
+      await expect(service.loginByTenant('acme', 'admin', 'mala')).rejects.toBeTruthy();
+    }
+    await expect(service.loginByTenant('otra', 'admin', 'correct-horse')).resolves.toMatchObject({ role: 'tenant_admin' });
+  });
+});

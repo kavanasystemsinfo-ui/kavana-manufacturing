@@ -142,6 +142,16 @@ describe.skipIf(!HAY_BASE)('Aislamiento entre plantas con el rol de la aplicaciÃ
     expect(tocadas).toBe(0);
   });
 
+  it('un usuario desactivado no puede entrar (T-201)', async () => {
+    await owner.query(`UPDATE users SET is_active = false WHERE username = $1`, [USUARIO]);
+    try {
+      const r = await comoApp((c) => c.query(`SELECT * FROM auth_login_lookup($1, $2)`, [USUARIO, SUBDOMINIO]));
+      expect(r.rows).toHaveLength(0);
+    } finally {
+      await owner.query(`UPDATE users SET is_active = true WHERE username = $1`, [USUARIO]);
+    }
+  });
+
   it('el login puede resolver usuario y planta sin contexto, y nada mÃ¡s', async () => {
     const encontrado = await comoApp((c) =>
       c.query(`SELECT * FROM auth_login_lookup($1, $2)`, [USUARIO, SUBDOMINIO]),

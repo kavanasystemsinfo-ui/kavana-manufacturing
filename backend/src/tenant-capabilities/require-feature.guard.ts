@@ -12,9 +12,9 @@ export class RequireFeatureGuard implements CanActivate {
   ) {}
 
   async canActivate(context: ExecutionContext): Promise<boolean> {
-    const requiredModule = this.reflector.get<string | undefined>(
+    const requiredModule = this.reflector.getAllAndOverride<string | undefined>(
       REQUIRED_FEATURE_KEY,
-      context.getHandler(),
+      [context.getHandler(), context.getClass()],
     );
 
     // No decorator → no restriction

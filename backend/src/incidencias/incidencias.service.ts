@@ -116,7 +116,7 @@ export class IncidenciasService {
       `UPDATE incidencias SET ${fields.join(', ')} WHERE tenant_id = $1 AND id = $2 RETURNING *`,
       values
     );
-    return res.rows[0] || null;
+    return res.rows[0] ? this.mapRow({ ...res.rows[0], photo_b64: res.rows[0].photo?.toString('base64') ?? null }) : null;
   }
 
   async delete(tenantId: bigint, id: string) {
