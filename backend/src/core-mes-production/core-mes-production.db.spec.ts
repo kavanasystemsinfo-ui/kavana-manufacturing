@@ -229,6 +229,25 @@ describe.skipIf(!HAS_DATABASE)('CoreMesProductionService contra base de datos re
       expect(stored.event_fingerprint).toHaveLength(64);
     });
 
+    it('un puesto intermedio registra su parte sin sumar en la orden ni llevársela', async () => {
+      await rows(`UPDATE workstations SET counts_output = false WHERE tenant_id = $1::bigint AND id = $2::uuid`, [String(TENANT_A), ids.workstationA2]);
+      try {
+        const extrusora = workBlock({ order_id: orderA, workstation_id: ids.workstationA2, produced_quantity: 40, start_time: at(6), end_time: at(7) });
+        const envasadora = workBlock({ order_id: orderA, produced_quantity: 35, defect_quantity: 1, start_time: at(7), end_time: at(8) });
+
+        const primero = await asTenant(TENANT_A, ids.operatorA1, 'operario', () => service().syncWorkBlock(extrusora));
+        expect(Number(primero.order.produced_quantity)).toBe(0);
+        expect(primero.order.status).toBe('in_progress');
+        expect(primero.order.workstation_id).toBe(ids.workstationA1);
+
+        const segundo = await asTenant(TENANT_A, ids.operatorA1, 'operario', () => service().syncWorkBlock(envasadora));
+        expect(Number(segundo.order.produced_quantity)).toBe(35);
+        expect(await blockRows(orderA)).toHaveLength(2);
+      } finally {
+        await rows(`UPDATE workstations SET counts_output = true WHERE tenant_id = $1::bigint AND id = $2::uuid`, [String(TENANT_A), ids.workstationA2]);
+      }
+    });
+
     it('suma las cantidades de varios bloques en la misma orden', async () => {
       const first = workBlock({ order_id: orderA, produced_quantity: 30, defect_quantity: 0, start_time: at(6), end_time: at(7) });
       const second = workBlock({ order_id: orderA, produced_quantity: 12, defect_quantity: 1, start_time: at(7), end_time: at(8) });

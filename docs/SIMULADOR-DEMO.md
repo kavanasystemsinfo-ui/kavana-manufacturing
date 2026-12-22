@@ -16,32 +16,49 @@ La lógica vive dos veces: `frontend/src/utils/planta-calendario.ts` (pantalla) 
 `scripts/planta-calendario.cjs` (simulador). `planta-calendario.spec.ts` comprueba que dan lo mismo
 durante un año entero; si cambias una, cambia la otra.
 
+## La planta: dos líneas
+
+El modelo vive en `scripts/planta-dos-lineas.cjs`. Las velocidades, los tiempos de parada y la plantilla son
+estimaciones, no datos de una fábrica real.
+
+- **Línea 1** (EXT-01, SAZ-01, PES-01), 5.400 bolsas/h. **Línea 2** (EXT-02, SAZ-02, PES-02), 3.600 bolsas/h.
+  Mezclas (MEZ-01, MEZ-02) y control (CTL-01) trabajan por turnos para las dos. LAB-01 está inactivo.
+- **Solo cuentan las bolsas de PES-01 y PES-02** (`workstations.counts_output`). Los demás puestos apuntan tiempo,
+  paradas y su propia cantidad para el OEE, pero no suman en la orden ni en la producción diaria.
+- Una orden en marcha por línea, de 20.000 a 90.000 bolsas, que cruza turnos y se cierra al llegar a su cantidad.
+  La excepción son los Pellets de 500 g: 250 kg/h son 500 bolsas/h, así que sus órdenes son de 3.000 a 6.000.
+- Cambio de producto: 30 minutos. Tras el producto con alérgenos (queso), 90 minutos de limpieza; va al final de la semana.
+- Una parada larga en una máquina para a las que van detrás.
+- 24 operarios en tres equipos de ocho que rotan de turno cada semana. Los sábados de refuerzo abre solo la línea 1.
+- Las incidencias salen de las averías largas, más una o dos de calidad por semana. Como mucho hay una bloqueante abierta.
+
+El modelo empieza siempre el 2026-11-16 y da siempre lo mismo: solo cambia hasta dónde llega.
+`frontend/src/utils/planta-dos-lineas.spec.ts` comprueba estas reglas.
+
 ## Qué hace el cron
 
-`5 * * * *` en el VPS (UTC) ejecuta `simulate_manufacturing_daily.sh`, que lanza
-`simulate-manufacturing-demo.cjs` (desplegado como `simulate-daily-manufacturing.cjs` en
-`/root/.hermes/profiles/kavana/scripts/manufacturing-sim/`, junto a `db.cjs` y `planta-calendario.cjs`):
+`5 * * * *` en el VPS (UTC) lanza `simulate-manufacturing-demo.cjs` (desplegado como
+`simulate-daily-manufacturing.cjs` en `/root/.hermes/profiles/kavana/scripts/manufacturing-sim/`, junto a `db.cjs`,
+`planta-calendario.cjs` y `planta-dos-lineas.cjs`):
 
-1. Retira la actividad del simulador de los últimos 3 días que caiga fuera del calendario.
-2. Caduca las órdenes de visitantes (24 h) y cierra las órdenes en curso de jornadas anteriores.
-3. Regenera la **jornada en curso** hasta "ahora" (borra y vuelve a crear las órdenes y partes que
-   creó el simulador en esa jornada). Con la planta cerrada no genera nada.
-   Hasta 90 minutos después del fin de la jornada la deja completa.
+1. Retira los partes y las órdenes sin partes que los visitantes crearon hace más de 24 horas.
+2. Escribe los últimos 3 días. Cada fila tiene un identificador fijo, así que relanzarlo no duplica nada y
+   repone las órdenes, partes e incidencias de la planta que un visitante haya cambiado o borrado.
 
-Los partes de cada puesto salen de repartir cada turno entre los puestos de un mismo operario (la tabla
-tiene una restricción de exclusión por operario y rango horario).
+## Montar la planta en una base
 
-## Uso a mano
+Con la migración 047 aplicada:
 
 ```bash
 export PGHOST=... PGPASSWORD=... PGDATABASE=kavana_mes
-node simulate-daily-manufacturing.cjs                 # jornada en curso
-node simulate-daily-manufacturing.cjs 2026-11-13      # regenerar una jornada entera
-node simulate-daily-manufacturing.cjs --limpiar=10    # además, revisar 10 días atrás por datos fuera de calendario
-tail -50 /var/log/manufacturing-demo-daily.log        # ver las últimas ejecuciones
+node scripts/preparar-planta-dos-lineas.cjs            # ritmos, plantilla y puestos; no borra nada
+node scripts/preparar-planta-dos-lineas.cjs --rehacer  # además BORRA el histórico simulado anterior (sacar copia antes)
+node scripts/simulate-manufacturing-demo.cjs --todo    # carga desde el 2026-11-16
+node scripts/simulate-manufacturing-demo.cjs           # lo que lanza el cron
 ```
 
 `scripts/simulate-daily-manufacturing.cjs` (planta solar, tenant 1) es el simulador antiguo y no corre en el VPS.
+Los `seed-*.cjs` son de la planta anterior: no hay que lanzarlos sobre esta.
 
 ## La pestaña "Línea en vivo"
 

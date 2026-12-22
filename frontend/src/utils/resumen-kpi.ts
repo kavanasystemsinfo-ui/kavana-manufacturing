@@ -11,9 +11,9 @@
 export type NivelRendimiento = 'verde' | 'ambar' | 'rojo';
 
 export interface RendimientoDia {
-  /** Suma de `quantity` de las órdenes creadas hoy. */
+  /** Lo que tocaba llevar producido en la jornada a esta hora. */
   objetivo: number;
-  /** Suma de `produced_quantity` de esas órdenes. */
+  /** Lo producido de verdad en la jornada. */
   real: number;
   /** % redondeado; null cuando no hay objetivo (no se puede cumplir lo que no existe). */
   cumplimiento: number | null;
@@ -31,39 +31,22 @@ export function unidades(valor: unknown): number {
   return Number.isFinite(n) && n >= 0 ? n : 0;
 }
 
-export interface OrdenRendimiento {
-  created_at: string | Date;
-  quantity: unknown;
-  produced_quantity: unknown;
+/** Punto de la jornada en la serie diaria del backend (`/analytics/production-daily`). */
+export interface PuntoJornada {
+  date: string;
+  produced: unknown;
+  target: unknown;
 }
 
-function esMismoDia(fecha: Date, referencia: Date): boolean {
-  return (
-    fecha.getFullYear() === referencia.getFullYear() &&
-    fecha.getMonth() === referencia.getMonth() &&
-    fecha.getDate() === referencia.getDate()
-  );
-}
-
-export function rendimientoDelDia(
-  ordenes: readonly OrdenRendimiento[],
-  ahora: Date = new Date(),
-  /** Jornada de planta que cuenta como "hoy"; sin ella, el día natural. */
-  ventana?: { inicio: Date; fin: Date },
-): RendimientoDia {
-  let objetivo = 0;
-  let real = 0;
-
-  for (const orden of ordenes) {
-    const creada = new Date(orden.created_at);
-    if (Number.isNaN(creada.getTime())) continue;
-    const dentro = ventana
-      ? creada.getTime() >= ventana.inicio.getTime() && creada.getTime() < ventana.fin.getTime()
-      : esMismoDia(creada, ahora);
-    if (!dentro) continue;
-    objetivo += unidades(orden.quantity);
-    real += unidades(orden.produced_quantity);
-  }
+/**
+ * Lo producido en la jornada frente a lo que tocaba llevar a esta hora. Antes se
+ * comparaba con la cantidad entera de las órdenes creadas hoy: a media mañana el
+ * panel decía «por debajo de lo esperado» aunque la planta fuera bien.
+ */
+export function rendimientoDeJornada(puntos: readonly PuntoJornada[], jornada: string): RendimientoDia {
+  const punto = puntos.find((p) => p.date === jornada);
+  const objetivo = Math.round(unidades(punto?.target));
+  const real = unidades(punto?.produced);
 
   const ratio = objetivo > 0 ? real / objetivo : 0;
   const nivel: NivelRendimiento =

@@ -4,6 +4,8 @@ import {
   ventanaDeHoy,
   ventanaDeTurno,
   ventanaFabrilHoy,
+  jornadaFabril,
+  ultimasJornadas,
   instanteMadrid,
   isoDeInstante,
   plantaAbierta,
@@ -249,5 +251,17 @@ describe('ventanaFabrilHoy (día fabril 22:00-22:00 para todo, también planta p
     const v = ventanaFabrilHoy(instanteMadrid(2026, 11, 22, 23, 0));
     expect(v.inicio.getTime()).toBe(instanteMadrid(2026, 11, 22, 22, 0).getTime());
     expect(v.fin.getTime()).toBe(instanteMadrid(2026, 11, 23, 22, 0).getTime());
+  });
+});
+
+describe('jornadaFabril y ultimasJornadas', () => {
+  it('la noche del domingo ya es la jornada del lunes', () => {
+    expect(jornadaFabril(instanteMadrid(2026, 12, 20, 21, 59))).toBe('2026-12-20');
+    expect(jornadaFabril(instanteMadrid(2026, 12, 20, 22, 0))).toBe('2026-12-21');
+    expect(jornadaFabril(instanteMadrid(2026, 12, 21, 0, 30))).toBe('2026-12-21');
+  });
+
+  it('da los días seguidos hasta la jornada en curso', () => {
+    expect(ultimasJornadas(3, instanteMadrid(2026, 12, 31, 23, 0))).toEqual(['2026-12-30', '2026-12-31', '2027-01-01']);
   });
 });

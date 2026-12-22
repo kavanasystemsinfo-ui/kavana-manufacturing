@@ -36,7 +36,7 @@ describe('estadoPlanta', () => {
     const e = estadoPlanta({ oee: 81.2, cumplimiento: 89, bloqueantes: 1 });
     expect(e.detalle).toEqual([
       'OEE de planta 81 % (objetivo 85 %)',
-      '89 % del objetivo de producción de hoy',
+      '89 % del objetivo a esta hora',
       '1 incidencia bloqueante',
     ]);
   });
