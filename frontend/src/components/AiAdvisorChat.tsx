@@ -13,7 +13,8 @@ interface ContextVersion {
 
 interface AskResponse {
   success: boolean;
-  answer: string;
+  answer?: string;
+  respuesta?: string;
   engine: string;
   contextVersion?: ContextVersion;
   role?: string;
@@ -34,12 +35,15 @@ const suggestedQuestionsMES = [
   '¿Qué puesto tiene más producción?',
 ];
 
-const suggestedQuestionsTech = [
-  '¿Por qué elegiste offline-first para el HMI?',
-  '¿Cómo funciona la sincronización con el servidor?',
-  '¿Cómo proteges los datos entre clientes (multi-tenant)?',
-  '¿Qué decisiones de arquitectura documentaste?',
-];
+// Respuestas ya escritas (T-215): estas preguntas no llaman a la API.
+const respuestasFijas: Record<string, string> = {
+ "¿Qué problema resuelve?": "El parte de producción en papel se rellena tarde y llega sin motivo de parada ni hora fiable. Aquí el operario registra en la tablet del puesto, toca el motivo cuando para y el dato llega a la oficina ya registrado.",
+ "¿Qué pruebo como operario y como supervisor?": "Desde esta pantalla entras con un clic. Como operario: registra producción, haz una parada con su motivo y el control de calidad. Como supervisor: mira la línea puesto a puesto, las paradas, las incidencias y el OEE.",
+ "¿Qué pasa si se cae la red?": "El parte se guarda en la tablet y se envía solo cuando vuelve la conexión, sin repetirse. El operario sigue trabajando.",
+ "¿Qué hizo Jorge?": "Jorge, con 8 años de operario en el metal, detectó el problema en planta, decidió cómo tenía que funcionar y dirigió el prototipo con IA, que escribió el código. No se presenta como programador: lo entrega para que un equipo técnico lo lleve a producción."
+};
+
+const suggestedQuestionsTech = Object.keys(respuestasFijas);
 
 const suggestedQuestionsUser = [
   '¿Cómo registro producción?',
@@ -77,6 +81,12 @@ export function AiAdvisorChat({ mode = 'mes' }: AiAdvisorChatProps) {
 
     const userMsg: Message = { id: crypto.randomUUID(), role: 'user', content: q };
     setMessages((prev) => [...prev, userMsg]);
+
+    const fija = respuestasFijas[q];
+    if (fija) {
+      setMessages((prev) => [...prev, { id: crypto.randomUUID(), role: 'assistant', content: fija }]);
+      return;
+    }
     setLoading(true);
 
     try {
@@ -100,7 +110,7 @@ export function AiAdvisorChat({ mode = 'mes' }: AiAdvisorChatProps) {
       setMessages((prev) => [...prev, {
         id: crypto.randomUUID(),
         role: 'assistant',
-        content: result.answer,
+        content: result.answer ?? result.respuesta ?? '',
         engine: result.engine,
         contextVersion: result.contextVersion?.hash.slice(0, 8),
       }]);
@@ -127,9 +137,9 @@ export function AiAdvisorChat({ mode = 'mes' }: AiAdvisorChatProps) {
       <div className={`flex items-center gap-2 border-b px-5 py-3 ${isClassic ? 'border-slate-200 bg-slate-50' : 'border-kavana-steel/20 bg-kavana-dark/50'}`}>
         <span className="text-lg">{isTech ? '📐' : isUser ? '👤' : '🤖'}</span>
         <div>
-          <p className={`text-sm font-bold ${textPrimary}`}>{isTech ? 'Asistente técnico' : isUser ? 'Asistente de usuario' : 'Asistente MES'}</p>
+          <p className={`text-sm font-bold ${textPrimary}`}>{isTech ? 'Sobre el proyecto' : isUser ? 'Asistente de usuario' : 'Asistente MES'}</p>
           <p className={`text-xs ${textSecondary}`}>
-            {isTech ? 'Pregunta sobre el código, la arquitectura y las decisiones' : isUser ? 'Ayuda para tu rol en este panel' : 'Consulta los datos de producción en lenguaje natural'}
+            {isTech ? 'Qué resuelve, qué puedes probar y quién lo ha hecho' : isUser ? 'Ayuda para tu rol en este panel' : 'Consulta los datos de producción en lenguaje natural'}
           </p>
         </div>
       </div>
@@ -137,7 +147,7 @@ export function AiAdvisorChat({ mode = 'mes' }: AiAdvisorChatProps) {
       <div className="flex-1 overflow-y-auto space-y-3 px-5 py-4">
         {messages.length === 0 && !loading && (
           <div className="flex flex-col items-center justify-center h-full text-center space-y-4">
-            <p className={`text-sm ${textSecondary}`}>{isTech ? 'Pregunta sobre la arquitectura:' : isUser ? 'Pregunta cómo usar tu panel:' : 'Pregunta sobre tus datos de producción:'}</p>
+            <p className={`text-sm ${textSecondary}`}>{isTech ? 'Toca una pregunta o escribe la tuya:' : isUser ? 'Pregunta cómo usar tu panel:' : 'Pregunta sobre tus datos de producción:'}</p>
           </div>
         )}
 
