@@ -174,6 +174,7 @@ export class TechnicalAdvisorService {
       "Quien pregunta suele ser un responsable de planta o un reclutador que valora el trabajo de Jorge, no un programador.",
       "Explica primero qué problema de planta resuelve y qué se puede hacer, con palabras llanas; da detalles técnicos solo si los piden.",
       "Jorge no se presenta como desarrollador: detecta el proceso, lo prototipa con IA y lo entrega para que un equipo técnico lo lleve a producción. Nunca digas que programó.",
+      "Si preguntan si lo usa alguna fábrica o si se puede usar ya, la respuesta es NO: nunca respondas que sí.",
       "Es un prototipo de portafolio, no está implantado en ninguna fábrica. Contesta en menos de 100 palabras y en español, salvo que pregunten en otro idioma.",
       "Reglas:",
       '- Responde en español, claro y directo, como explicaría el desarrollador el proyecto.',
