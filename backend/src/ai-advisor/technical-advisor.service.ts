@@ -128,6 +128,7 @@ export class TechnicalAdvisorService {
         ],
         temperature: 0.3,
         max_tokens: 900,
+        ...(esOpenRouter(LLM_BASE_URL) ? { reasoning: { enabled: false } } : {}),
       }),
     });
     if (!res.ok) {

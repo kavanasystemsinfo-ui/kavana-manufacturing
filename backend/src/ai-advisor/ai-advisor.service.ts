@@ -277,6 +277,7 @@ export class AiAdvisorService {
         ],
         temperature: 0.2,
         max_tokens: 800,
+        ...(esOpenRouter(baseUrl) ? { reasoning: { enabled: false } } : {}),
       });
 
       const answer = response.choices[0]?.message?.content || 'No se pudo generar una respuesta.';
@@ -308,6 +309,7 @@ export class AiAdvisorService {
             ],
             temperature: 0.2,
             max_tokens: 800,
+            ...(esOpenRouter(baseUrl) ? { reasoning: { enabled: false } } : {}),
           });
           const answer = response.choices[0]?.message?.content || 'No se pudo generar una respuesta.';
           tp.ok({ tokensIn: 0, tokensOut: 0, costCents: 0 });

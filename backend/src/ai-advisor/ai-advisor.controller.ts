@@ -4,6 +4,7 @@ import { TechnicalAdvisorService } from './technical-advisor.service.js';
 import { askAdvisorSchema } from './dto.js';
 import { getTenantContext } from '../auth/tenant-context.storage.js';
 import type { Request, Response } from 'express';
+import { esOpenRouter, modelosGratis } from './modelos-gratis.js';
 
 // Límite 15 preguntas/día/IP (decisión Jorge 2026-09-01, DeepSeek): la demo es
 // pública y el reclutador pregunta sin login; el rate-limit controla el gasto.
@@ -387,22 +388,35 @@ export class AiAdvisorController {
 
   private async callUserLLM(apiKey: string, systemPrompt: string, userPrompt: string): Promise<string> {
     const baseUrl = process.env.LLM_BASE_URL || 'https://openrouter.ai/api/v1';
-    const model = process.env.LLM_MODEL || 'poolside/laguna-s-2.1:free';
+    const models = esOpenRouter(baseUrl)
+      ? modelosGratis(process.env.LLM_MODEL)
+      : [process.env.LLM_MODEL || 'deepseek-chat'];
 
     const { default: openai } = await import('openai');
     const client = new openai.OpenAI({ apiKey, baseURL: baseUrl });
 
-    const response = await client.chat.completions.create({
-      model,
-      messages: [
-        { role: 'system', content: systemPrompt },
-        { role: 'user', content: userPrompt },
-      ],
-      temperature: 0.2,
-      max_tokens: 800,
-    });
-
-    return response.choices[0]?.message?.content || 'No se pudo generar una respuesta.';
+    let lastError: unknown = null;
+    for (const model of models) {
+      try {
+        const response = await client.chat.completions.create({
+          model,
+          messages: [
+            { role: 'system', content: systemPrompt },
+            { role: 'user', content: userPrompt },
+          ],
+          temperature: 0.2,
+          max_tokens: 800,
+          ...(esOpenRouter(baseUrl) ? { reasoning: { enabled: false } } : {}),
+        });
+        const answer = response.choices[0]?.message?.content;
+        if (answer) return answer;
+      } catch (err) {
+        lastError = err;
+        this.logger.warn(`LLM ${model} falló: ${err instanceof Error ? err.message : String(err)}`);
+      }
+    }
+    if (lastError) throw lastError;
+    return 'No se pudo generar una respuesta.';
   }
 
   @Get('corpus-stats')
