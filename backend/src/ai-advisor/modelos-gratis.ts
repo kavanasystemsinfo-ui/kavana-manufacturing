@@ -2,12 +2,12 @@
 // OpenRouter (sufijo ":free"), con varios de respaldo, para no consumir saldo.
 // Misma lista que el panel de ODOO_CRM (probada el 2026-11-10).
 export const MODELOS_GRATIS_POR_DEFECTO = [
-  'cohere/north-mini-code:free',
+  'nvidia/nemotron-3.5-lightning:free',
+  'nvidia/nemotron-3-ultra-550b-a55b:free',
   'google/gemma-4-31b-it:free',
-  'google/gemma-4-26b-a4b-it:free',
 ];
 
-export const MAX_MODELOS_POR_PREGUNTA = 3;
+export const MAX_MODELOS_POR_PREGUNTA = 5;
 
 export function esOpenRouter(baseUrl: string): boolean {
   return baseUrl.includes('openrouter.ai');
