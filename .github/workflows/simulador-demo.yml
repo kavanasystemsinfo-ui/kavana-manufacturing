@@ -1,0 +1,56 @@
+# Mantiene viva la demo pública (tenant 100, base kavana_mes) sin depender del VPS (T-217).
+# Apagado hasta que exista la variable del repo SIMULADOR_ACTIVO=true. Ver docs/SIMULADOR-DEMO.md.
+name: Simulador de la demo
+
+on:
+  schedule:
+    - cron: '23 * * * *'  # simulación: avanza la planta hasta ahora
+    - cron: '47 5 * * *'  # limpieza diaria de lo que crean los visitantes
+  workflow_dispatch:
+    inputs:
+      tarea:
+        description: Qué lanzar
+        type: choice
+        options: [simular, limpiar]
+        default: simular
+
+permissions:
+  contents: read
+
+concurrency:
+  group: simulador-demo
+  cancel-in-progress: false
+
+jobs:
+  demo:
+    if: vars.SIMULADOR_ACTIVO == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+
+      - name: Instalar dependencias
+        run: npm ci --workspace backend --omit=dev --ignore-scripts --no-audit --no-fund
+
+      - name: Lanzar la tarea
+        env:
+          TAREA: ${{ (github.event.schedule == '47 5 * * *' || inputs.tarea == 'limpiar') && 'limpiar' || 'simular' }}
+          PGHOST: ${{ secrets.DEMO_PGHOST }}
+          PGUSER: ${{ secrets.DEMO_PGUSER }}
+          PGPASSWORD: ${{ secrets.DEMO_PGPASSWORD }}
+          PGDATABASE: kavana_mes
+          PGSSLMODE: require
+        run: |
+          : "${PGHOST:?Falta el secreto DEMO_PGHOST}" "${PGUSER:?Falta el secreto DEMO_PGUSER}" "${PGPASSWORD:?Falta el secreto DEMO_PGPASSWORD}"
+          if [ "$TAREA" = limpiar ]; then
+            node scripts/limpiar-demo-visitantes.cjs
+          else
+            node scripts/simulate-manufacturing-demo.cjs
+          fi

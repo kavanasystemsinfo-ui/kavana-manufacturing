@@ -50,6 +50,17 @@ El modelo empieza siempre el 2026-11-16 y da siempre lo mismo: solo cambia hasta
 2. Escribe los últimos 3 días. Cada fila tiene un identificador fijo, así que relanzarlo no duplica nada y
    repone las órdenes, partes e incidencias de la planta que un visitante haya cambiado o borrado.
 
+## El mismo cron en GitHub Actions (T-217)
+
+`.github/workflows/simulador-demo.yml` lanza lo mismo sin el VPS: la simulación cada hora (minuto 23) y la limpieza de
+visitantes a las 05:47 UTC. Está apagado hasta que se configure en el repo (Settings, Secrets and variables, Actions):
+
+- Secretos `DEMO_PGHOST`, `DEMO_PGUSER` y `DEMO_PGPASSWORD`: los mismos valores que usa el VPS.
+- Variable `SIMULADOR_ACTIVO` con valor `true`. Cualquier otro valor lo apaga.
+
+GitHub puede retrasar o saltarse alguna hora; la siguiente pasada rellena el hueco (hasta 3 días). En un repo público
+desactiva los cron tras 60 días sin actividad: se reactivan en la pestaña Actions.
+
 ## Montar la planta en una base
 
 Con las migraciones 047 y 048 aplicadas:
