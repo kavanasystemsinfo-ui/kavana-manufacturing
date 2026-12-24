@@ -48,6 +48,17 @@ describe('OeeAdvancedTab', () => {
     expect(screen.getByTestId('oee-variacion').textContent).toBe('OEE sin cambios2.ª mitad del periodo frente a la 1.ª');
   });
 
+  it('no dibuja la primera hora, que llega recortada, y sí la hora en curso', async () => {
+    vi.mocked(fetchOeeHourly).mockResolvedValue(serie(25, (i) => (i === 0 ? 0 : i === 24 ? 70 : 85)));
+    render(<OeeAdvancedTab />);
+    await screen.findByTestId('oee-objetivo');
+    const puntos = document.querySelector('polyline[stroke="#6366f1"]')?.getAttribute('points')?.split(' ') ?? [];
+
+    expect(puntos).toHaveLength(24);
+    expect(puntos[0]).toBe('0.00,15.00');
+    expect(puntos[23]).toBe('100.00,30.00');
+  });
+
   it('dice que no hay base cuando faltan horas completas para comparar', async () => {
     vi.mocked(fetchOeeHourly).mockResolvedValue(serie(4, (i) => 20 + i * 20));
     render(<OeeAdvancedTab />);

@@ -99,6 +99,15 @@ export function alturaY(valor: number): number {
 
 const HORA_MS = 3_600_000;
 
+/**
+ * Quita de la serie horaria la primera hora, que llega recortada porque la
+ * ventana empieza en «ahora menos 24 h»: con una parada en esos minutos la
+ * gráfica arrancaba en 0. La hora en curso se queda: es lo que pasa ahora.
+ */
+export function sinHoraRecortada(serie: PuntoTendencia[], ahora: Date): PuntoTendencia[] {
+  return serie.filter((p) => Date.parse(p.date) >= ahora.getTime() - 24 * HORA_MS);
+}
+
 /** Puntos completos que necesita cada mitad del periodo para poder compararlas. */
 const MINIMO_POR_MITAD = { hora: 4, dia: 2 } as const;
 
@@ -116,11 +125,10 @@ export function variacionOee(
   paso: 'hora' | 'dia',
   ahora: Date,
 ): number | null {
-  const completos = serie.filter((p) => {
-    if (paso === 'dia') return p.date < jornadaFabril(ahora);
-    const inicio = Date.parse(p.date);
-    return inicio >= ahora.getTime() - 24 * HORA_MS && inicio + HORA_MS <= ahora.getTime();
-  });
+  const completos =
+    paso === 'dia'
+      ? serie.filter((p) => p.date < jornadaFabril(ahora))
+      : sinHoraRecortada(serie, ahora).filter((p) => Date.parse(p.date) + HORA_MS <= ahora.getTime());
   const mitad = Math.floor(completos.length / 2);
   if (mitad < MINIMO_POR_MITAD[paso]) return null;
   const media = (puntos: PuntoTendencia[]) => puntos.reduce((suma, p) => suma + p.oee, 0) / puntos.length;
