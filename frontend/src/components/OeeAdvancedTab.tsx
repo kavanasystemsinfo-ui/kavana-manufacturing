@@ -7,11 +7,14 @@ import {
   fetchOeeWorkstations,
   type OeeWorkstation,
 } from '../api/analytics.js';
+import { OBJETIVO_OEE } from '../utils/estado-planta.js';
 import {
+  alturaY,
   aPuntosTendencia,
   escalaX,
   puntosDeLinea,
   rankingDesde,
+  variacionOee,
   type PuestoRanking,
   type PuntoTendencia,
 } from '../utils/oee-tab.js';
@@ -100,15 +103,10 @@ export function OeeAdvancedTab() {
   // medias de A, P y Q daba otro número (71,3 % frente a 71,5 %).
   const calculatedOee = oeeMetrics?.oee ?? 0;
 
-  // Tendencia (último vs primero). Sin serie suficiente o partiendo de 0 no
-  // hay porcentaje honesto que mostrar.
-  const trend = useMemo(() => {
-    if (serieTendencia.length < 2) return null;
-    const first = serieTendencia[0].oee;
-    const last = serieTendencia[serieTendencia.length - 1].oee;
-    if (first <= 0) return null;
-    return ((last - first) / first) * 100;
-  }, [serieTendencia]);
+  const variacion = useMemo(
+    () => variacionOee(serieTendencia, timeRange === 'day' ? 'hora' : 'dia', new Date()),
+    [serieTendencia, timeRange],
+  );
 
   // Ranking real de puestos: peor primero; los que no tienen partes hoy
   // quedan al final con "sin datos" en vez de un cero de mentira.
@@ -173,11 +171,20 @@ export function OeeAdvancedTab() {
             <div className="text-2xl font-bold text-indigo-600">
               {oeeMetrics ? `${(calculatedOee * 100).toFixed(1)}%` : '—'}
             </div>
-            <div className="text-xs text-slate-500">
-              {trend === null ? (
+            <div data-testid="oee-variacion" className="text-xs text-slate-500">
+              {tendenciaCargando || tendenciaError ? (
                 'OEE —'
+              ) : variacion === null ? (
+                'Aún sin base para comparar'
               ) : (
-                <>OEE {trend >= 0 ? '↑' : '↓'} {Math.abs(trend).toFixed(1)}%</>
+                <>
+                  <div>
+                    {Math.abs(variacion) < 0.05
+                      ? 'OEE sin cambios'
+                      : `OEE ${variacion > 0 ? '↑' : '↓'} ${Math.abs(variacion).toFixed(1)} puntos`}
+                  </div>
+                  <div>2.ª mitad del periodo frente a la 1.ª</div>
+                </>
               )}
             </div>
           </div>
@@ -324,9 +331,9 @@ export function OeeAdvancedTab() {
                 </svg>
               </div>
 
-              {/* Target line (85% OEE) */}
-              <div className="absolute left-0 right-0 h-0.5 bg-green-500/50"
-                   style={{ bottom: '15%' }} />
+              {/* Objetivo de OEE, en la misma escala que las líneas */}
+              <div data-testid="oee-objetivo" className="absolute left-0 right-0 h-0.5 bg-green-500/50"
+                   style={{ top: `${alturaY(OBJETIVO_OEE / 100)}%` }} />
 
               {/* Axis labels */}
               <div className="absolute left-0 top-0 h-full flex flex-col justify-between items-center w-4">
@@ -387,7 +394,7 @@ export function OeeAdvancedTab() {
               </div>
               <div className="flex items-center gap-1">
                 <div className="w-4 h-0.5 bg-green-500/50" />
-                <span>Objetivo 85 %</span>
+                <span>Objetivo {OBJETIVO_OEE} %</span>
               </div>
             </div>
               </>

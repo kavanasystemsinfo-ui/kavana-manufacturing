@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { aPuntosTendencia, escalaX, puntosDeLinea, rankingDesde } from './oee-tab.js';
+import { aPuntosTendencia, escalaX, puntosDeLinea, rankingDesde, variacionOee } from './oee-tab.js';
 import type { OeeWorkstation } from '../api/analytics.js';
 
 /**
@@ -149,5 +149,57 @@ describe('puntosDeLinea', () => {
 
   it('una serie de un solo punto no genera polyline (evita division por cero)', () => {
     expect(puntosDeLinea([punto('2026-10-07T08:00:00Z', 0.5)], 'oee', 3_600_000)).toEqual([]);
+  });
+});
+
+describe('variacionOee', () => {
+  const punto = (date: string, oee: number) => ({ date, availability: oee, performance: 1, quality: 1, oee });
+  const ahora = new Date('2026-12-24T16:20:00Z');
+  /** Las 25 horas que devuelve el backend: de «ahora menos 24 h» (recortada) a la hora en curso. */
+  const horas = (oee: (i: number) => number) =>
+    Array.from({ length: 25 }, (_, i) =>
+      punto(new Date(Date.UTC(2026, 11, 23, 16 + i)).toISOString(), oee(i)));
+
+  it('una primera hora recortada y casi parada no dispara la variación (salía ↑ 563,8 %)', () => {
+    const serie = horas((i) => (i === 0 ? 0.1272 : 0.8443));
+
+    expect(variacionOee(serie, 'hora', ahora)).toBeCloseTo(0, 6);
+  });
+
+  it('la hora en curso tampoco cuenta', () => {
+    expect(variacionOee(horas((i) => (i === 24 ? 0.05 : 0.8)), 'hora', ahora)).toBeCloseTo(0, 6);
+  });
+
+  it('da la diferencia en puntos entre la segunda mitad y la primera', () => {
+    expect(variacionOee(horas((i) => (i <= 12 ? 0.8 : 0.85)), 'hora', ahora)).toBeGreaterThan(4);
+    expect(variacionOee(horas((i) => (i <= 12 ? 0.85 : 0.8)), 'hora', ahora)).toBeLessThan(-4);
+  });
+
+  it('con pocas horas completas no hay base: null, no un número', () => {
+    // Lunes de madrugada: la planta abrió el domingo a las 22:00.
+    const serie = horas(() => 0.8).slice(-6);
+
+    expect(variacionOee(serie, 'hora', ahora)).toBeNull();
+    expect(variacionOee([], 'hora', ahora)).toBeNull();
+  });
+
+  it('por días compara jornadas cerradas y deja fuera la de hoy', () => {
+    const serie = [
+      punto('2026-12-18', 0.8),
+      punto('2026-12-21', 0.8),
+      punto('2026-12-22', 0.82),
+      punto('2026-12-23', 0.82),
+      punto('2026-12-24', 0.1),
+    ];
+
+    expect(variacionOee(serie, 'dia', ahora)).toBeCloseTo(2, 6);
+    expect(variacionOee(serie.slice(2), 'dia', ahora)).toBeNull();
+  });
+
+  it('a las 22:00 ya cuenta la jornada que acaba de cerrar', () => {
+    const serie = ['2026-12-21', '2026-12-22', '2026-12-23', '2026-12-24'].map((d) => punto(d, 0.8));
+
+    expect(variacionOee(serie, 'dia', new Date('2026-12-24T20:59:00Z'))).toBeNull();
+    expect(variacionOee(serie, 'dia', new Date('2026-12-24T21:01:00Z'))).toBeCloseTo(0, 6);
   });
 });

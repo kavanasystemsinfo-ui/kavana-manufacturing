@@ -1,4 +1,5 @@
 import type { OeeDia, OeeWorkstation } from '../api/analytics.js';
+import { jornadaFabril } from './planta-calendario.js';
 
 /**
  * Contrato de traducción de los endpoints de analytics/OEE a lo que dibuja
@@ -91,6 +92,41 @@ export function escalaX(serie: PuntoTendencia[]): (fecha: string) => number {
   return (fecha: string) => ((Date.parse(fecha) - t0) / span) * 100;
 }
 
+/** Altura en el gráfico de un valor 0-1, en % desde arriba (1 arriba, 0 abajo). */
+export function alturaY(valor: number): number {
+  return 100 - valor * 100;
+}
+
+const HORA_MS = 3_600_000;
+
+/** Puntos completos que necesita cada mitad del periodo para poder compararlas. */
+const MINIMO_POR_MITAD = { hora: 4, dia: 2 } as const;
+
+/**
+ * Cuántos puntos porcentuales sube o baja el OEE medio de la segunda mitad del
+ * periodo frente a la primera; null si no hay base para comparar.
+ *
+ * Antes se comparaba el último punto con el primero, en porcentaje relativo. La
+ * serie horaria empieza en «ahora menos 24 h», así que su primera hora llega
+ * recortada: con una parada en esos minutos salía «↑ 563,8 %». Por eso no
+ * cuentan los puntos incompletos: esa primera hora y la hora o jornada en curso.
+ */
+export function variacionOee(
+  serie: PuntoTendencia[],
+  paso: 'hora' | 'dia',
+  ahora: Date,
+): number | null {
+  const completos = serie.filter((p) => {
+    if (paso === 'dia') return p.date < jornadaFabril(ahora);
+    const inicio = Date.parse(p.date);
+    return inicio >= ahora.getTime() - 24 * HORA_MS && inicio + HORA_MS <= ahora.getTime();
+  });
+  const mitad = Math.floor(completos.length / 2);
+  if (mitad < MINIMO_POR_MITAD[paso]) return null;
+  const media = (puntos: PuntoTendencia[]) => puntos.reduce((suma, p) => suma + p.oee, 0) / puntos.length;
+  return (media(completos.slice(-mitad)) - media(completos.slice(0, mitad))) * 100;
+}
+
 /**
  * Segmentos de polyline SVG para una serie: el eje X sale de `escalaX` y la
  * linea se corta cuando entre dos puntos hay mas de `pasoMs * 1.5` de
@@ -114,7 +150,7 @@ export function puntosDeLinea(
       if (actual.length > 1) segmentos.push(actual.join(' '));
       actual = [];
     }
-    actual.push(`${x(punto.date).toFixed(2)},${(100 - punto[campo] * 100).toFixed(2)}`);
+    actual.push(`${x(punto.date).toFixed(2)},${alturaY(punto[campo]).toFixed(2)}`);
     previo = t;
   }
   if (actual.length > 1) segmentos.push(actual.join(' '));

@@ -176,7 +176,7 @@ export function toursSupervisor(irA: (pestana: PestanaTour) => void): Record<Pes
         id: 'oee-periodo',
         anchor: 'oee-periodo',
         title: 'Elegir el periodo',
-        content: 'Día, Semana o Mes. A la derecha, el OEE de ese periodo y si sube o baja respecto al anterior.',
+        content: 'Día, Semana o Mes. A la derecha, el OEE de hoy y cuántos puntos sube o baja en la segunda mitad del periodo frente a la primera.',
         action: abre('oee'),
       },
       {
