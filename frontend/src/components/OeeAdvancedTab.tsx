@@ -14,6 +14,7 @@ import {
   escalaX,
   puntosDeLinea,
   rankingDesde,
+  sinHoraRecortada,
   variacionOee,
   type PuestoRanking,
   type PuntoTendencia,
@@ -65,7 +66,8 @@ export function OeeAdvancedTab() {
     peticion
       .then((serie) => {
         if (cancelado) return;
-        setSerieTendencia(aPuntosTendencia(serie));
+        const puntos = aPuntosTendencia(serie);
+        setSerieTendencia(timeRange === 'day' ? sinHoraRecortada(puntos, new Date()) : puntos);
         setTendenciaCargando(false);
       })
       .catch(() => {
