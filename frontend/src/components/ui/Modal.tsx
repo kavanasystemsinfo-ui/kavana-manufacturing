@@ -1,4 +1,5 @@
 import { useEffect, useRef } from 'react';
+import { createPortal } from 'react-dom';
 
 interface ModalProps {
   isOpen: boolean;
@@ -34,7 +35,8 @@ export function Modal({ isOpen, onClose, title, children, footer, maxWidthClass 
 
   if (!isOpen) return null;
 
-  return (
+  // Fuera del panel: dentro, el diseño Clásico pinta los textos de oscuro sobre este fondo oscuro.
+  return createPortal(
     <div
       className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4"
       onClick={(e) => { if (e.target === e.currentTarget) onClose(); }}
@@ -45,7 +47,7 @@ export function Modal({ isOpen, onClose, title, children, footer, maxWidthClass 
         role="dialog"
         aria-modal="true"
         aria-label={title}
-        className={`w-full ${maxWidthClass} rounded-2xl border-2 border-kavana-steel/30 bg-kavana-panel p-6 shadow-2xl outline-none`}
+        className={`w-full ${maxWidthClass} rounded-2xl border-2 border-kavana-steel/30 bg-kavana-panel p-6 text-slate-100 shadow-2xl outline-none`}
       >
         <div className="mb-4 flex items-center justify-between border-b border-kavana-steel/20 pb-3">
           <h2 className="text-lg font-bold text-white">{title}</h2>
@@ -60,6 +62,7 @@ export function Modal({ isOpen, onClose, title, children, footer, maxWidthClass 
         <div className="max-h-[60vh] overflow-y-auto">{children}</div>
         {footer && <div className="mt-4 flex justify-end gap-2 border-t border-kavana-steel/20 pt-4">{footer}</div>}
       </div>
-    </div>
+    </div>,
+    document.body,
   );
 }

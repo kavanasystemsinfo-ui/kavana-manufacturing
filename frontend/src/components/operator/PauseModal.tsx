@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { createPortal } from 'react-dom';
 import { STOP_REASONS } from '../../utils/stop-reasons.js';
 
 interface PauseModalProps {
@@ -38,9 +39,10 @@ export function PauseModal({ isOpen, onClose, onConfirm }: PauseModalProps) {
     }
   };
 
-  return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 p-4 backdrop-blur-sm">
-      <div className="w-full max-w-2xl rounded-3xl border border-kavana-steel/40 bg-kavana-dark p-6 shadow-2xl md:p-10">
+  // Fuera del panel: dentro, el diseño Clásico pinta los textos de oscuro sobre este fondo oscuro.
+  return createPortal(
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 p-4 backdrop-blur-sm" role="dialog" aria-modal="true" aria-label="Pausar producción">
+      <div className="w-full max-w-2xl rounded-3xl border border-kavana-steel/40 bg-kavana-dark p-6 text-slate-100 shadow-2xl md:p-10">
         <h2 className="mb-2 text-3xl font-black tracking-tight text-white md:text-4xl">Pausar producción</h2>
         <p className="mb-6 text-lg text-slate-300">Toca el motivo de la parada.</p>
 
@@ -108,6 +110,7 @@ export function PauseModal({ isOpen, onClose, onConfirm }: PauseModalProps) {
           Cancelar
         </button>
       </div>
-    </div>
+    </div>,
+    document.body,
   );
 }
