@@ -5,7 +5,8 @@ name: Simulador de la demo
 on:
   schedule:
     - cron: '23 * * * *'  # simulación: avanza la planta hasta ahora
-    - cron: '47 5 * * *'  # limpieza diaria de lo que crean los visitantes
+    # Limpieza de lo que crean los visitantes. GitHub se salta pasadas: varios intentos de madrugada, basta con uno.
+    - cron: '8,28,48 1-5 * * *'
   workflow_dispatch:
     inputs:
       tarea:
@@ -41,7 +42,7 @@ jobs:
 
       - name: Lanzar la tarea
         env:
-          TAREA: ${{ (github.event.schedule == '47 5 * * *' || inputs.tarea == 'limpiar') && 'limpiar' || 'simular' }}
+          TAREA: ${{ (github.event.schedule == '8,28,48 1-5 * * *' || inputs.tarea == 'limpiar') && 'limpiar' || 'simular' }}
           PGHOST: ${{ secrets.DEMO_PGHOST }}
           PGUSER: ${{ secrets.DEMO_PGUSER }}
           PGPASSWORD: ${{ secrets.DEMO_PGPASSWORD }}
