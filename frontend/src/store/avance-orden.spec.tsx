@@ -255,7 +255,8 @@ describe.each([
 
     await waitFor(() => expect(screen.getByRole('button', { name: 'Con error: 1' })).toBeTruthy());
     await waitFor(() => expect(cifras()).toContain('0 uds de 500 uds'));
-    expect(cifras()).not.toContain('por enviar');
+    // El contador de errores se pinta un instante antes que la cola: hay que esperar.
+    await waitFor(() => expect(cifras()).not.toContain('por enviar'));
     expect(paso('orden-ultimos')!.textContent).not.toContain('111 buenas');
   });
 
