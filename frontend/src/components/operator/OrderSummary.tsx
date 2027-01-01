@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
-import { minutesSince, statusLabel, type OrderSummaryData } from '../../utils/order-summary.js';
+import { useHmiStore } from '../../store/hmi-store.js';
+import { minutesSince, statusLabel, udsPorEnviar, type OrderSummaryData } from '../../utils/order-summary.js';
 import { orderLabel } from '../../utils/order-queue.js';
 import { formatPercent } from '../../utils/quick-block.js';
 
@@ -29,6 +30,7 @@ const styles = {
     bar: 'h-full rounded-full bg-kavana-orange',
     big: 'text-slate-900',
     dim: 'text-slate-600',
+    pending: 'text-amber-700',
     running: 'bg-emerald-100 text-emerald-700',
     stopped: 'bg-rose-100 text-rose-700',
     pause: 'bg-rose-600 text-white hover:bg-rose-700',
@@ -44,6 +46,7 @@ const styles = {
     bar: 'h-full rounded-full bg-kavana-orange',
     big: 'text-white',
     dim: 'text-slate-300',
+    pending: 'text-amber-300',
     running: 'bg-emerald-500/20 text-emerald-300 ring-1 ring-emerald-500/40',
     stopped: 'bg-rose-500/20 text-rose-300 ring-1 ring-rose-500/40',
     pause: 'bg-rose-600 text-white hover:bg-rose-500',
@@ -70,6 +73,7 @@ function useStoppedMinutes(since: string | null): number {
 export function OrderSummary({ variant, order, productName, workstationName, operatorName, summary, busy, onBack, onPause, onResume, onIncidencia }: Props) {
   const s = styles[variant];
   const stoppedMinutes = useStoppedMinutes(summary.stoppedSince);
+  const porEnviar = useHmiStore((st) => udsPorEnviar(st.cola, order.id));
   const meta = [orderLabel(order), workstationName, operatorName].filter(Boolean).join(' · ');
   const boton = 'min-h-[64px] flex-1 rounded-xl px-6 text-lg font-bold transition disabled:opacity-50 md:flex-none';
   return (
@@ -94,6 +98,7 @@ export function OrderSummary({ variant, order, productName, workstationName, ope
             <span className={`font-semibold ${s.big}`}>
               {uds(summary.produced)} de {uds(summary.planned)} · {summary.pct} %
             </span>
+            {porEnviar > 0 && <span className={`font-semibold ${s.pending}`}> · {uds(porEnviar)} por enviar</span>}
             {` · faltan ${uds(summary.remaining)} · ${uds(summary.defects)} con defecto (${formatPercent(summary.defectRate)})`}
           </p>
         </div>

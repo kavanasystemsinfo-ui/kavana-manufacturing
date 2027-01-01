@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { fetchMyTimeLogs, type MyTimeLog } from '../api/my-time-logs.js';
 import { calculateShiftKPI, type ShiftKPI } from '../utils/shift-kpi.js';
-import { paradaHastaAhora, paradasSinLlegar } from '../utils/paradas.js';
+import { paradaHastaAhora, partesSinLlegar } from '../utils/paradas.js';
 import { ventanaDeTurno } from '../utils/planta-calendario.js';
 import { useHmiStore } from '../store/hmi-store.js';
 
@@ -47,12 +47,13 @@ export function useMyShiftKPI(): MyShiftKPIState {
     void refresh();
   }, [refresh, pendingCount, isSyncing]);
 
-  // Las paradas propias cuentan aunque aún no hayan llegado al servidor, y la que
-  // está en curso, hasta ahora.
-  const inicioTurno = ventanaDeTurno(new Date()).inicio.getTime();
+  // Los partes propios cuentan aunque aún no hayan llegado al servidor, y la parada
+  // en curso, hasta ahora. Misma ventana que la petición.
+  const turno = ventanaDeTurno(new Date());
+  const delTurno = (inicio: number) => inicio >= turno.inicio.getTime() && inicio < turno.fin.getTime();
   const blocks = [
     ...logs,
-    ...paradasSinLlegar(ownBlocks, logs).filter((p) => Date.parse(p.start_time) >= inicioTurno),
+    ...partesSinLlegar(ownBlocks, logs).filter((p) => delTurno(Date.parse(p.start_time))),
     ...(openStop ? [paradaHastaAhora(openStop)] : []),
   ];
 

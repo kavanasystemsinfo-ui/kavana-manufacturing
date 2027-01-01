@@ -78,6 +78,10 @@ interface HmiState {
   openStop: OpenStop | null;
   /** Sus partes: los últimos que ha traído el servidor y los que esperan en la cola. */
   ownBlocks: MyTimeLog[];
+  /** Lo que hay en la cola del dispositivo sin enviar, sea de quien sea. */
+  cola: OfflineWorkBlock[];
+  /** La versión más nueva que se conoce de cada orden: nada más viejo la pisa. */
+  ordenesVistas: Record<string, OrdenRecibida>;
 
   // Current tenant governance capabilities (cached offline in Dexie)
   capabilities: TenantCapabilities | null;
@@ -105,6 +109,8 @@ interface HmiState {
   selectOrder: (order: AvailableOrder) => void;
   /** Vuelve a la cola de órdenes sin tocar nada de lo ya registrado. */
   leaveOrder: () => void;
+  /** Cuenta lo que queda sin enviar en el dispositivo; en memoria no sobrevive a una recarga. */
+  recontarCola: () => Promise<void>;
   /** Recupera la parada en curso y los partes propios; con red, también los del servidor. */
   loadOwnBlocks: () => Promise<void>;
   startStop: (reason: string) => Promise<void>;
@@ -225,11 +231,12 @@ async function guardarPropios(operario: string, payload: ParteGuardado[]): Promi
 
 async function refrescarPropios(): Promise<void> {
   const operario = operarioActual();
-  const [openStop, ownBlocks] = await localDb.transaction('r', localDb.openStops, localDb.offlineBlocks, localDb.snapshots, async () => [
+  const [openStop, ownBlocks, cola] = await localDb.transaction('r', localDb.openStops, localDb.offlineBlocks, localDb.snapshots, async () => [
     (await localDb.openStops.get(operario)) ?? null,
     await propiosEnBase(operario),
+    await localDb.offlineBlocks.toArray(),
   ] as const);
-  useHmiStore.setState({ openStop, ownBlocks });
+  useHmiStore.setState({ openStop, ownBlocks, cola });
 }
 
 /** Saca de la cola un parte que ya tiene el servidor y lo apunta en la copia, sin un hueco en medio. */
@@ -318,6 +325,64 @@ export async function leerCopia<T>(id: string): Promise<T | null> {
   }
 }
 
+/** Lo que se sabe de una orden venga de donde venga: del envío, de la orden suelta, de la lista o de una copia. */
+type OrdenRecibida = { id: string; status: string; updated_at?: string };
+
+/**
+ * Apunta lo que llega y devuelve lo que vale. Una respuesta pedida antes de un envío
+ * puede llegar después: por `updated_at` se sabe que es vieja y solo completa lo que falte.
+ */
+function conocer<T extends OrdenRecibida>(llegan: T[]): T[] {
+  const vistas = { ...useHmiStore.getState().ordenesVistas };
+  const buenas = llegan.map((llega) => {
+    const vista = vistas[llega.id];
+    const vieja = vista && Date.parse(llega.updated_at ?? '') < Date.parse(vista.updated_at ?? '');
+    const buena = (vieja ? { ...llega, ...vista } : llega) as T;
+    vistas[llega.id] = buena;
+    return buena;
+  });
+  useHmiStore.setState({ ordenesVistas: vistas });
+  return buenas;
+}
+
+/** El servidor solo lista pendientes y en curso: completadas y anuladas salen de la cola. */
+const sigueEnCola = (orden: { status: string }) => orden.status !== 'completed' && orden.status !== 'cancelled';
+
+/** La lista con esa orden al día, conservando producto, puesto y lo que la respuesta no trae. */
+function conOrden(lista: AvailableOrder[], orden: OrdenRecibida): AvailableOrder[] {
+  return lista.flatMap((o) => {
+    if (o.id !== orden.id) return [o];
+    return sigueEnCola(orden) ? [{ ...o, ...orden } as AvailableOrder] : [];
+  });
+}
+
+const alDiaParaLaCola = (lista: AvailableOrder[]) => conocer(lista).filter(sigueEnCola);
+
+const leerCola = async () => alDiaParaLaCola((await leerCopia<AvailableOrder[]>(CLAVE_ORDENES)) ?? []);
+
+/**
+ * Lleva una orden recibida del servidor a la pantalla (si es la abierta), a la cola
+ * y a las copias del dispositivo, para que recargar sin red enseñe lo mismo.
+ */
+async function aplicarOrden(llega: ProductionOrder | null | undefined): Promise<void> {
+  if (!llega?.id || !llega.status) return;
+  const [orden] = conocer([llega]);
+  const { orderId, activeOrder, availableOrders } = useHmiStore.getState();
+  useHmiStore.setState({
+    availableOrders: conOrden(availableOrders, orden),
+    ...(orderId === orden.id && {
+      activeOrder: { ...(activeOrder?.id === orden.id ? activeOrder : null), ...orden },
+      currentStatus: orden.status,
+    }),
+  });
+  await guardarCopia(`orden:${orden.id}`, orden);
+  // De una vez: al volver la red coinciden el envío y la lista, y no deben pisarse la copia.
+  await localDb.transaction('rw', localDb.snapshots, async () => {
+    const lista = await leerCopia<AvailableOrder[]>(CLAVE_ORDENES);
+    if (lista) await guardarCopia(CLAVE_ORDENES, conOrden(lista, orden));
+  });
+}
+
 const initialContext = getTenantContextFromToken();
 
 export const useHmiStore = create<HmiState>()((set, get) => ({
@@ -344,6 +409,8 @@ export const useHmiStore = create<HmiState>()((set, get) => ({
   selectedOrderCustomFields: null,
   openStop: null,
   ownBlocks: [],
+  cola: [],
+  ordenesVistas: {},
   capabilities: null,
 
   setOnlineStatus: (status) => set({ isOnline: status }),
@@ -450,19 +517,21 @@ export const useHmiStore = create<HmiState>()((set, get) => ({
     // operario tiene que poder elegir orden igual.
     if (get().isOnline) {
       const seq = ++ordersSeq;
-      set({ isLoadingOrders: true });
+      // Con órdenes ya en pantalla se refresca por detrás: «Cargando órdenes...» la haría parpadear.
+      set({ isLoadingOrders: get().availableOrders.length === 0 });
       try {
         // Con el servidor arrancando en frío la primera respuesta tarda más de 15 s.
         const orders = await callApiWithTimeout<AvailableOrder[]>('/api/v1/orders/available', {}, ORDERS_TIMEOUT_MS);
         if (seq > get().ordersFreshSeq) {
-          set({ availableOrders: orders ?? [], ordersFreshSeq: seq });
-          await guardarCopia(CLAVE_ORDENES, orders ?? []);
+          const lista = alDiaParaLaCola(orders ?? []);
+          set({ availableOrders: lista, ordersFreshSeq: seq });
+          await guardarCopia(CLAVE_ORDENES, lista);
         }
       } catch (error) {
         console.warn('Failed to load available orders:', error);
         // Si otra petición ya trajo datos del servidor, la copia local sería más vieja.
         if (get().ordersFreshSeq === 0) {
-          set({ availableOrders: (await leerCopia<AvailableOrder[]>(CLAVE_ORDENES)) ?? [] });
+          set({ availableOrders: await leerCola() });
         }
       } finally {
         if (seq === ordersSeq) set({ isLoadingOrders: false });
@@ -470,7 +539,7 @@ export const useHmiStore = create<HmiState>()((set, get) => ({
       return;
     }
 
-    set({ availableOrders: (await leerCopia<AvailableOrder[]>(CLAVE_ORDENES)) ?? [] });
+    set({ availableOrders: await leerCola() });
   },
 
   selectOrder: (order: AvailableOrder) => {
@@ -484,19 +553,25 @@ export const useHmiStore = create<HmiState>()((set, get) => ({
   },
 
   leaveOrder: () => {
+    const estabaEnUna = get().orderId !== null;
     set({ orderId: null, activeOrder: null, selectedOrder: null, selectedOrderCustomFields: null });
+    // La orden la comparten varios puestos y turnos: al volver a la cola se pide de nuevo.
+    if (estabaEnUna) refrescarCola();
   },
 
   loadOrder: async (orderId: string) => {
+    // Si mientras llega se ha abierto otra, esta ya no va a la pantalla.
+    const mostrar = (order: ProductionOrder) => {
+      if ((get().orderId ?? orderId) === orderId) set({ currentStatus: order.status, activeOrder: order });
+    };
+
     if (get().isOnline) {
       try {
         const order = await callApiWithTimeout<any>(`/api/v1/production/orders/${orderId}`);
         if (order && order.status) {
-          set({
-            currentStatus: order.status as ProductionStatus,
-            activeOrder: order,
-          });
-          await guardarCopia(`orden:${orderId}`, order);
+          const [buena] = conocer<ProductionOrder>([order]);
+          mostrar(buena);
+          await aplicarOrden(buena);
           return;
         }
       } catch (error) {
@@ -507,12 +582,8 @@ export const useHmiStore = create<HmiState>()((set, get) => ({
     // Sin red (o sin respuesta del servidor) se sigue con la copia guardada: el
     // operario tiene que poder apuntar el parte de la orden que ya tenía abierta.
     const guardada = await leerCopia<any>(`orden:${orderId}`);
-    if (guardada && guardada.status) {
-      set({
-        currentStatus: guardada.status as ProductionStatus,
-        activeOrder: guardada,
-      });
-    }
+    // Si la lista trajo después algo más nuevo de esta orden, manda eso.
+    if (guardada && guardada.status) mostrar(conocer<ProductionOrder>([guardada])[0]);
   },
 
   updateCustomFields: async (orderId: string, customFields: Record<string, any>) => {
@@ -529,6 +600,8 @@ export const useHmiStore = create<HmiState>()((set, get) => ({
       console.warn('Failed to update custom fields:', error);
     }
   },
+
+  recontarCola: () => loadQueueCounters(),
 
   loadOwnBlocks: async () => {
     await refrescarPropios();
@@ -731,8 +804,9 @@ export async function triggerSyncEngine() {
       const bloque = cola.find((b) => !aplazados.has(b.id));
       if (!bloque) break;
 
+      let respuesta: unknown;
       try {
-        await callApiWithTimeout('/api/v1/production/time-logs/sync', {
+        respuesta = await callApiWithTimeout('/api/v1/production/time-logs/sync', {
           method: 'POST',
           body: JSON.stringify(bloque),
         });
@@ -755,6 +829,15 @@ export async function triggerSyncEngine() {
           error: error instanceof Error ? error.message : String(error),
         });
         await localDb.offlineBlocks.delete(bloque.id);
+        continue;
+      }
+
+      // La respuesta trae la orden ya sumada. El parte está enviado aunque esto falle.
+      try {
+        await refrescarPropios();
+        await aplicarOrden((respuesta as { order?: ProductionOrder } | undefined)?.order);
+      } catch (error) {
+        console.warn('Parte enviado, pero no se ha podido actualizar la pantalla:', error);
       }
     }
     if (!parado) await enviarControles(aplazados);
@@ -763,6 +846,29 @@ export async function triggerSyncEngine() {
     await loadQueueCounters();
     if (aplazados.size > 0) programarReintento();
   }
+}
+
+/** Una sola petición a la vez de cada cosa: recuperar la red y reabrir la pestaña suelen coincidir. */
+const enCurso = new Map<string, Promise<void>>();
+function sinRepetir(clave: string, pedir: () => Promise<void>): void {
+  if (enCurso.has(clave)) return;
+  enCurso.set(clave, pedir().finally(() => enCurso.delete(clave)));
+}
+
+function refrescarCola(): void {
+  sinRepetir('cola', () => useHmiStore.getState().loadAvailableOrders());
+}
+
+/**
+ * Trae lo que hayan hecho otros puestos y turnos con la orden abierta y la cola. Se llama
+ * al recuperar la red y al volver a verse la pantalla; nunca por temporizador, porque la
+ * demo vive en un servidor gratuito que así podría dormirse.
+ */
+export function ponerAlDia(): void {
+  const { isOnline, orderId, loadOrder } = useHmiStore.getState();
+  if (!isOnline) return;
+  refrescarCola();
+  if (orderId) sinRepetir(`orden:${orderId}`, () => loadOrder(orderId));
 }
 
 /** Cuánto se espera al servidor al salir con una parada abierta. */

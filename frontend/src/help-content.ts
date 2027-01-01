@@ -86,7 +86,7 @@ Las cantidades producidas y defectos se suben automáticamente.`,
     },
     {
       title: 'Registro de producción',
-      content: 'A medida que trabajas, el sistema acumula tiempo de producción y conteo de piezas. Si pierdes conexión, los datos quedan guardados localmente y se sincronizan cuando vuelve la red.',
+      content: 'A medida que trabajas, el sistema acumula tiempo de producción y conteo de piezas. Si pierdes conexión, los datos quedan guardados localmente y se sincronizan cuando vuelve la red. Mientras tanto se ven como «por enviar» y todavía no suman en el avance de la orden.',
     },
     {
       title: 'Control de calidad',

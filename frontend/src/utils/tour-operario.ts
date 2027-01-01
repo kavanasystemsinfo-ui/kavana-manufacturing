@@ -83,7 +83,7 @@ export function toursOperario(o: OpcionesTourOperario): Record<PantallaOperario,
       id: 'orden-cifras',
       anchor: 'orden-cifras',
       title: 'Cuánto falta y qué ha fallado',
-      content: 'Las piezas hechas, las que faltan para terminar la orden y las que han salido con defecto.',
+      content: 'Las piezas hechas, las que faltan para terminar la orden y las que han salido con defecto. Lo que aún no ha salido de esta tablet se dice aparte, como «por enviar».',
     },
     {
       id: 'orden-pausa',
