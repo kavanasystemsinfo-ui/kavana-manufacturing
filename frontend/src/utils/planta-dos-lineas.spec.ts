@@ -36,18 +36,19 @@ describe('planta de dos líneas', () => {
     }
   });
 
-  it('las mezcladoras preparan toda la masa que gasta su extrusora, orden a orden, y poco más', () => {
+  it('las mezcladoras preparan justo la masa que gasta su extrusora, orden a orden, y su merma va aparte', () => {
+    // `producido` son las buenas y `defectos` van aparte: lo fabricado es la suma (T-230).
     const suma = (puesto: string, ordenId: string) => planta.partes
       .filter((p) => p.puesto === puesto && p.ordenId === ordenId)
-      .reduce((s, p) => ({ hecho: s.hecho + p.producido, bueno: s.bueno + p.producido - p.defectos }), { hecho: 0, bueno: 0 });
+      .reduce((s, p) => ({ bueno: s.bueno + p.producido, fabricado: s.fabricado + p.producido + p.defectos }), { bueno: 0, fabricado: 0 });
     for (const [mezcladora, extrusora] of [['MEZ-01', 'EXT-01'], ['MEZ-02', 'EXT-02']]) {
       const ordenes = new Set(planta.partes.filter((p) => p.puesto === extrusora).map((p) => p.ordenId));
       expect(new Set(planta.partes.filter((p) => p.puesto === mezcladora).map((p) => p.ordenId))).toEqual(ordenes);
       for (const id of ordenes) {
-        const gastado = suma(extrusora, id).hecho;
+        const gastado = suma(extrusora, id).fabricado;
         const masa = suma(mezcladora, id);
-        expect(masa.bueno).toBeGreaterThanOrEqual(gastado);
-        expect(masa.hecho).toBeLessThanOrEqual(gastado * 1.03 + 1);
+        expect(masa.bueno).toBe(gastado);
+        expect(masa.fabricado).toBeLessThanOrEqual(gastado * 1.03 + 1);
       }
     }
   });

@@ -97,7 +97,7 @@ export function toursSupervisor(irA: (pestana: PestanaTour) => void): Record<Pes
         anchor: 'resumen-rendimiento-dia',
         title: 'Rendimiento del día',
         content:
-          'El objetivo del día frente a lo producido, con la barra de cumplimiento.\nEl día cuenta desde las 22:00 de la tarde anterior, cuando empieza la jornada de planta.',
+          'El objetivo del día frente a las piezas buenas, con la barra de cumplimiento.\nEl día cuenta desde las 22:00 de la tarde anterior, cuando empieza la jornada de planta.',
       },
       {
         id: 'resumen-tarjetas',
@@ -111,7 +111,7 @@ export function toursSupervisor(irA: (pestana: PestanaTour) => void): Record<Pes
         anchor: 'resumen-produccion',
         title: 'Producción diaria',
         content:
-          'Lo producido cada uno de los últimos 30 días frente al objetivo, con los defectos y la media semanal.',
+          'Las piezas buenas de cada uno de los últimos 30 días frente al objetivo, con los defectos apilados encima y la media semanal.',
       },
       {
         id: 'resumen-paradas',
@@ -167,7 +167,7 @@ export function toursSupervisor(irA: (pestana: PestanaTour) => void): Record<Pes
         id: 'live-resumen',
         anchor: 'live-resumen',
         title: 'Resumen del turno',
-        content: 'Cuántos puestos han tenido actividad, lo producido en el turno, el tiempo total de paradas y el OEE medio.',
+        content: 'Cuántos puestos han tenido actividad, las piezas buenas del turno, el tiempo total de paradas y el OEE medio.',
       },
       preguntaSiguiente('live'),
     ],

@@ -55,7 +55,7 @@ describe('OeeService', () => {
       expect(result.total_produced).toBe(800);
       expect(result.total_defects).toBe(20);
       expect(result.availability).toBe(100); // Only production, no downtime
-      expect(result.quality).toBe(97.5); // (800-20)/800 = 97.5%
+      expect(result.quality).toBe(97.56); // 800 buenas / (800 + 20) fabricadas
     });
 
     it('returns zero OEE when no blocks exist', async () => {

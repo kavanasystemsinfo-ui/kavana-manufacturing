@@ -108,8 +108,7 @@ export function trozosDeProduccion(tramo: { inicio: Date; fin: Date }, propios: 
 /**
  * Reparte una cantidad en proporción al tiempo de cada trozo. La suma es la
  * tecleada, y si era entera lo son todas las partes. Se redondea sobre el
- * acumulado: así, con defectos y buenas repartidos igual, ningún trozo deja a la
- * orden con más defectos que piezas, que el servidor rechazaría.
+ * acumulado para que lo apuntado hasta cualquier hora siga la proporción.
  */
 export function repartir(total: number, trozos: Tramo[]): number[] {
   // Con decimales (metros) se trabaja con los cuatro que guarda la base.

@@ -83,6 +83,13 @@ Campos mínimos:
 
 Estado: no implementada en SQL.
 
+## Piezas buenas y defectuosas (única regla)
+
+- `produced_quantity` son las piezas **buenas**, en partes y en órdenes; `defect_quantity` las defectuosas, aparte.
+- Fabricado = buenas + defectuosas. Un parte puede tener 0 buenas y solo defectos.
+- El avance y el cierre de la orden cuentan solo las buenas; con cualquier pieza fabricada pasa a en curso.
+- OEE: calidad = buenas / fabricado; rendimiento = fabricado por hora frente al objetivo.
+
 ## Máquina de estados
 
 Estados de orden:

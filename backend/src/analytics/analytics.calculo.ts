@@ -1,3 +1,5 @@
+import { calcularCalidad } from '../oee/oee.calculo.js';
+
 /**
  * Cálculos puros del panel de supervisión.
  *
@@ -19,7 +21,9 @@ export interface AcumuladoDiario {
   date: string;
   prodSec: number;
   stopSec: number;
+  /** Piezas buenas. */
   produced: number;
+  /** Piezas defectuosas, aparte de las buenas. */
   defects: number;
   expected: number;
 }
@@ -40,21 +44,19 @@ const redondear = (valor: number): number => Math.round(valor * 100) / 100;
  * OEE de un día, con el mismo criterio que `oee.calculo.ts`:
  * - Disponibilidad: tiempo produciendo sobre tiempo registrado (paradas sin
  *   apuntar no existen, y eso se nota aquí).
- * - Rendimiento: piezas reales sobre las que el objetivo del modelo promete
- *   para ese tiempo, con tope en 100 %.
- * - Calidad: piezas buenas sobre piezas producidas.
+ * - Rendimiento: piezas fabricadas (buenas y defectuosas) sobre las que el
+ *   objetivo del modelo promete para ese tiempo, con tope en 100 %.
+ * - Calidad: piezas buenas sobre piezas fabricadas.
  *
  * Sin objetivo conocido el rendimiento es 0, no un número inventado.
  */
 export function calcularOeeDia(acumulado: AcumuladoDiario): OeeDia {
   const tiempoRegistrado = acumulado.prodSec + acumulado.stopSec;
   const availability = tiempoRegistrado > 0 ? (acumulado.prodSec / tiempoRegistrado) * 100 : 0;
+  const fabricadas = acumulado.produced + acumulado.defects;
   const performance =
-    acumulado.expected > 0 ? Math.min((acumulado.produced / acumulado.expected) * 100, 100) : 0;
-  const quality =
-    acumulado.produced > 0
-      ? Math.max(((acumulado.produced - acumulado.defects) / acumulado.produced) * 100, 0)
-      : 0;
+    acumulado.expected > 0 ? Math.min((fabricadas / acumulado.expected) * 100, 100) : 0;
+  const quality = calcularCalidad(acumulado.produced, acumulado.defects);
   const oee = (availability / 100) * (performance / 100) * (quality / 100) * 100;
 
   return {

@@ -111,8 +111,8 @@ describe('OEE: de dónde sale el objetivo de producción', () => {
     expect(sql).toContain('model_id');
     expect(sql).not.toContain('po.code = mm.name');
 
-    expect(resultado.performance).toBe(80);
-    expect(resultado.oee).toBeCloseTo(78, 0);
+    expect(resultado.performance).toBe(82);
+    expect(resultado.oee).toBeCloseTo(80, 0);
   });
 });
 
@@ -219,7 +219,7 @@ describe('OEE: un cero sin partes no es un resultado', () => {
     const lista = await service.getOeeByWorkstation('2026-07-04T00:00:00Z', '2026-07-04T23:59:59Z');
 
     expect(lista[0]?.sin_datos).toBe(false);
-    expect(lista[0]?.performance).toBe(80);
+    expect(lista[0]?.performance).toBe(82);
   });
 
   it('rechaza una consulta sin fechas con su motivo, no con ceros', async () => {

@@ -30,7 +30,7 @@ describe('Resumen de los partes', () => {
     const r = resumirBloques(JORNADA);
     expect(r.produccionMs).toBe(4 * 3600 * 1000);
     expect(r.paradaMs).toBe(1 * 3600 * 1000);
-    expect(r.producidas).toBe(800);
+    expect(r.buenas).toBe(800);
     expect(r.defectuosas).toBe(20);
   });
 
@@ -49,12 +49,12 @@ describe('Cálculo del OEE', () => {
 
     // 4 h produciendo de 5 h registradas
     expect(r.availability).toBe(80);
-    // 800 piezas en 4 h son 200 por hora, frente a un objetivo de 250
-    expect(r.performance).toBe(80);
-    // (800 - 20) / 800
-    expect(r.quality).toBe(97.5);
-    // 0,8 × 0,8 × 0,975 = 62,4 %
-    expect(r.oee).toBeCloseTo(62.4, 1);
+    // 800 buenas y 20 defectuosas: 820 en 4 h son 205 por hora, frente a un objetivo de 250
+    expect(r.performance).toBe(82);
+    // 800 / (800 + 20)
+    expect(r.quality).toBe(97.56);
+    // 0,8 × 0,82 × 0,9756 = 64 %
+    expect(r.oee).toBeCloseTo(64, 1);
   });
 
   it('sin objetivo conocido el rendimiento no se inventa', () => {
@@ -63,7 +63,7 @@ describe('Cálculo del OEE', () => {
     expect(r.oee).toBe(0);
     // Lo que sí se sabe se sigue publicando.
     expect(r.availability).toBe(80);
-    expect(r.quality).toBe(97.5);
+    expect(r.quality).toBe(97.56);
   });
 
   it('el rendimiento nunca pasa del cien por cien', () => {
@@ -106,7 +106,7 @@ describe('Cálculo del OEE', () => {
     expect(r.oee).toBe(0);
   });
 
-  it('los defectos no pueden dejar la calidad por debajo de cero', () => {
+  it('más defectuosas que buenas es un parte válido, no una calidad negativa', () => {
     const r = calcularOee({
       bloques: [
         {
@@ -114,11 +114,12 @@ describe('Cálculo del OEE', () => {
           start_time: '2026-07-04T08:00:00.000Z',
           end_time: '2026-07-04T09:00:00.000Z',
           produced_quantity: 10,
-          defect_quantity: 25, // el esquema lo permite hoy: no debe dar calidad negativa
+          defect_quantity: 25,
         },
       ],
       targetRate: 250,
     });
-    expect(r.quality).toBe(0);
+    // 10 buenas de 35 fabricadas
+    expect(r.quality).toBe(28.57);
   });
 });

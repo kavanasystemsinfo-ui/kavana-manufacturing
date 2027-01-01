@@ -19,7 +19,7 @@ Definir y documentar la arquitectura del panel de supervisor: gestión de órden
    - Listar órdenes con filtros por estado
    - Actualizar estado de órdenes (pendiente → en_progreso → completada)
    - Eliminar órdenes (soft delete con auditoría)
-   - **Barras de progreso** por orden (producido/objetivo, %) con colores (azul=en progreso, verde=completado)
+   - **Barras de progreso** por orden (piezas buenas/objetivo, %) con colores (azul=en progreso, verde=completado)
    - **Custom fields** del supervisor: `numero_orden`, `medida`, `material`, `notas` (escritos por supervisor, solo lectura para operario)
    - **Contador de defectos** visible cuando `defect_quantity > 0`
 
@@ -27,7 +27,7 @@ Definir y documentar la arquitectura del panel de supervisor: gestión de órden
    - Tab expandible por orden mostrando bloques de trabajo
    - Badges por tipo (producción, parada, calidad)
    - Duración formateada (HH:MM:SS)
-   - Nombre del operario, cantidades producidas/defectuosas
+   - Nombre del operario, piezas buenas y defectuosas
    - Razones de parada explícitas
    - Componente compartido: `ActivityFeed.tsx`
 

@@ -226,18 +226,13 @@ WHERE tenant_id = $1::bigint AND id = $2::uuid
           }
         }
         
-        // Validar que los defectos no excedan la producción
-        if (newDefects > newProduced) {
-          throw new BadRequestException(
-            `No se pueden registrar ${newDefects} defectos cuando solo se han producido ${newProduced} unidades.`
-          );
-        }
-        
-        // Determinar el nuevo estado: completar si se alcanzó la cantidad objetivo
+        // Determinar el nuevo estado: completar si se alcanzó la cantidad objetivo.
+        // Avanzan y cierran la orden solo las buenas; para empezarla basta con
+        // haber fabricado algo, aunque haya salido todo defectuoso.
         let newStatus = order.status;
         if (newProduced >= targetQuantity && order.status !== 'completed') {
           newStatus = 'completed';
-        } else if (order.status === 'pending' && Number(dto.produced_quantity ?? 0) > 0) {
+        } else if (order.status === 'pending' && Number(dto.produced_quantity ?? 0) + Number(dto.defect_quantity ?? 0) > 0) {
           newStatus = 'in_progress';
         }
         

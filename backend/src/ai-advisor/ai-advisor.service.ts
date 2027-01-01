@@ -183,6 +183,7 @@ export class AiAdvisorService {
       '4. Cuando sea relevante, incluye datos numéricos concretos de las órdenes, OEE o calidad.',
       '5. Si la pregunta sugiere un problema, ofrece causas posibles y pasos de acción.',
       '6. Responde en español.',
+      '7. En órdenes y bloques de trabajo, produced_quantity son las piezas BUENAS y defect_quantity las defectuosas, aparte. Fabricado = buenas + defectuosas; calidad = buenas / fabricado.',
       '',
       '=== DATOS DE PRODUCCIÓN (contexto) ===',
       '',

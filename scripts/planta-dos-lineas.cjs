@@ -276,8 +276,9 @@ function simularLinea(linea, ahora) {
 }
 
 /**
- * La mezcladora prepara la masa que gasta su extrusora, más lo que ella misma tira. Un ajuste
- * corto lo absorbe la tolva; en las demás paradas de la extrusora la mezcladora también para.
+ * La mezcladora prepara la masa que gasta su extrusora (todo lo que fabrica, bueno o no): esas son
+ * sus buenas, y lo que ella misma tira va aparte, como en cualquier parte. Un ajuste corto lo
+ * absorbe la tolva; en las demás paradas de la extrusora la mezcladora también para.
  */
 function partesDeMezcla(linea, partesDeLinea) {
   const puesto = linea.mezcladora;
@@ -289,13 +290,13 @@ function partesDeMezcla(linea, partesDeLinea) {
       && actual.orden === p.orden && actual.turno === p.turno && actual.fin === p.inicio && p.inicio % 3600000 !== 0;
     if (sigue) {
       actual.fin = p.fin;
-      actual.producido += p.producido;
+      actual.producido += p.producido + p.defectos;
       continue;
     }
     const tipo = tolva ? 'produccion' : p.tipo;
     const averia = p.motivo === 'averia_menor' || p.motivo === 'mantenimiento_menor';
     actual = {
-      puesto, orden: p.orden, turno: p.turno, tipo, inicio: p.inicio, fin: p.fin, producido: p.producido, defectos: 0,
+      puesto, orden: p.orden, turno: p.turno, tipo, inicio: p.inicio, fin: p.fin, producido: p.producido + p.defectos, defectos: 0,
       motivo: tipo === 'produccion' ? null : averia ? 'linea_parada' : p.motivo,
       operario: EQUIPOS.find((e) => e.includes(p.operario))[POSICION[puesto]],
     };
@@ -303,7 +304,6 @@ function partesDeMezcla(linea, partesDeLinea) {
   }
   for (const p of partes) {
     p.defectos = Math.round(p.producido * rango(0.005, 0.018, azar('mezcla-def', puesto, p.inicio)));
-    p.producido += p.defectos;
   }
   return partes;
 }

@@ -10,6 +10,10 @@ import { formatNumber } from '../utils/formatNumber.js';
  * barras con clases Tailwind interpoladas (`h-[${x}%]`), que Tailwind no
  * genera nunca: el gráfico salía vacío y encima con datos inventados. Ahora
  * la altura va en style (siempre se pinta) y la serie viene de la API.
+ *
+ * `produced` son las piezas buenas y `defects` van aparte: la barra naranja son
+ * las buenas, que es lo que se compara con el objetivo, y los defectos se apilan
+ * encima, así que la columna entera es lo fabricado.
  */
 
 const DIAS = 30;
@@ -45,18 +49,18 @@ export function ProductionChart() {
   }, [datos]);
 
   const escala = useMemo(
-    () => escalaBonita(Math.max(...serie.map((d) => Math.max(d.produced, d.target)), 0)),
+    () => escalaBonita(Math.max(...serie.map((d) => Math.max(d.produced + d.defects, d.target)), 0)),
     [serie],
   );
 
   const promedioSemanal = useMemo(() => {
     // Los días con la planta cerrada no cuentan: hundían la media.
-    const ultimaSemana = serie.slice(-7).filter((d) => d.produced > 0);
+    const ultimaSemana = serie.slice(-7).filter((d) => d.produced + d.defects > 0);
     if (ultimaSemana.length === 0) return 0;
     return ultimaSemana.reduce((acc, d) => acc + d.produced, 0) / ultimaSemana.length;
   }, [serie]);
 
-  const sinDatos = serie.every((d) => d.produced === 0 && d.target === 0);
+  const sinDatos = serie.every((d) => d.produced === 0 && d.defects === 0 && d.target === 0);
   const pctPromedio = escala > 0 ? Math.min((promedioSemanal / escala) * 100, 100) : 0;
 
   return (
@@ -67,7 +71,7 @@ export function ProductionChart() {
         </h3>
         <div className="flex items-baseline gap-2 text-sm">
           <span className="text-green-700 font-medium">
-            Promedio semanal: {formatNumber(Math.round(promedioSemanal))} unidades/día
+            Promedio semanal: {formatNumber(Math.round(promedioSemanal))} buenas/día
           </span>
           <span className="text-slate-500">
             ({new Date().toLocaleDateString('es-ES', { month: 'short', day: 'numeric' })})
@@ -112,31 +116,33 @@ export function ProductionChart() {
                 />
                 <div className="absolute inset-0 flex items-end gap-[2px]">
                   {serie.map((dia) => {
-                    const pctProduced = escala > 0 ? (dia.produced / escala) * 100 : 0;
+                    const pctBuenas = escala > 0 ? (dia.produced / escala) * 100 : 0;
                     const pctTarget = escala > 0 ? (dia.target / escala) * 100 : 0;
-                    const pctDefects =
-                      dia.produced > 0 ? Math.min((dia.defects / dia.produced) * 100, 100) : 0;
+                    const pctDefectos = escala > 0 ? (dia.defects / escala) * 100 : 0;
 
                     return (
                       <div
                         key={dia.date}
                         className="flex-1 h-full flex items-end justify-center gap-[1px]"
-                        title={`${dia.date}: ${formatNumber(dia.produced)} uds (objetivo ${formatNumber(dia.target)})`}
+                        title={`${dia.date}: ${formatNumber(dia.produced)} buenas, ${formatNumber(dia.defects)} defectuosas (objetivo ${formatNumber(dia.target)})`}
                       >
                         <div
                           className="w-1/2 bg-slate-200/70 rounded-t-[2px]"
                           style={{ height: `${pctTarget}%` }}
                         />
-                        <div
-                          className="w-1/2 bg-kavana-orange rounded-t-[2px] relative"
-                          style={{ height: `${pctProduced}%` }}
-                        >
+                        <div className="w-1/2 h-full flex flex-col justify-end">
                           {dia.defects > 0 && (
                             <div
-                              className="absolute inset-x-0 top-0 bg-red-500/60 rounded-t-[2px]"
-                              style={{ height: `${pctDefects}%` }}
+                              data-testid="barra-defectos"
+                              className="bg-red-500/60 rounded-t-[2px]"
+                              style={{ height: `${pctDefectos}%` }}
                             />
                           )}
+                          <div
+                            data-testid="barra-buenas"
+                            className="bg-kavana-orange"
+                            style={{ height: `${pctBuenas}%` }}
+                          />
                         </div>
                       </div>
                     );
@@ -161,7 +167,7 @@ export function ProductionChart() {
           <div className="flex mt-3 gap-4 text-xs text-slate-500">
             <div className="flex items-center gap-1">
               <div className="w-3 h-3 bg-kavana-orange rounded" />
-              <span>Producción</span>
+              <span>Piezas buenas</span>
             </div>
             <div className="flex items-center gap-1">
               <div className="w-3 h-3 bg-slate-200/70 rounded" />

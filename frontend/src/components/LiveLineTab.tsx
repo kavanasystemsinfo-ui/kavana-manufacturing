@@ -396,7 +396,7 @@ export function LiveLineTab() {
             </p>
           </div>
           <div className="rounded-lg border border-slate-200 bg-white p-4 shadow-sm">
-            <p className="text-sm text-slate-500">Producido en el turno</p>
+            <p className="text-sm text-slate-500">Piezas buenas en el turno</p>
             <p className="text-2xl font-bold text-slate-900">{formatThousands(resumen.producido)}</p>
           </div>
           <div className="rounded-lg border border-slate-200 bg-white p-4 shadow-sm">

@@ -9,7 +9,7 @@ export const SUPERVISOR_HELP = {
       title: 'Pestaña "Órdenes"',
       content: `Lista todas las órdenes del tenant. Para cada una se muestra:
 • Modelo y puesto asignado
-• Barra de progreso (producido / objetivo en %)
+• Barra de progreso (piezas buenas / objetivo en %)
 • Estado (Pendiente, En Progreso, Completada, Cancelada)
 • Botones: Registrar, Completar, Actividad, Eliminar
 Haz clic en "Actividad" para expandir la línea de tiempo de bloques de trabajo de la orden.`,
@@ -42,7 +42,7 @@ El tablero se refresca automáticamente cada 10 segundos.`,
 • Tipo (producción, parada, calidad)
 • Duración formateada
 • Operario que lo realizó
-• Cantidades producidas y defectos
+• Piezas buenas y defectuosas
 • Razón de la parada, si aplica`,
     },
     {
@@ -82,7 +82,7 @@ Estos campos son de solo lectura. Si crees que hay un error, contacta al supervi
 • Pausar — Apunta que la máquina se para y por qué (avería, descanso, cambio)
 • Reanudar — Acaba la parada y la guarda con su duración. Si sales con una parada abierta, acaba a esa hora
 • Terminar — Finaliza la orden y registra cantidades finales
-Las cantidades producidas y defectos se suben automáticamente.`,
+Las piezas buenas y los defectos se suben automáticamente.`,
     },
     {
       title: 'Registro de producción',

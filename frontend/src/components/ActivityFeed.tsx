@@ -56,7 +56,7 @@ export function ActivityFeed({ activity }: Props) {
             <p className="mt-1 text-sm font-medium text-white">{block.operator_name}</p>
             {block.type === 'produccion' && (
               <p className="text-xs text-slate-400">
-                Producido: {formatNumber(block.produced_quantity)} · Defectos: {formatNumber(block.defect_quantity)}
+                Buenas: {formatNumber(block.produced_quantity)} · Defectos: {formatNumber(block.defect_quantity)}
               </p>
             )}
             {block.type === 'parada' && block.downtime_reason && (

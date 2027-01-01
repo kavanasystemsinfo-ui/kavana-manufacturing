@@ -91,7 +91,7 @@
 
 **Flujo completo:**
 1. Operario selecciona orden en HMI táctil
-2. Registra bloque de producción (inicio/fin, cantidad, defectos)
+2. Registra bloque de producción (inicio/fin, piezas buenas, defectos)
 3. Los datos se guardan **primero en IndexedDB local** (offline-safe)
 4. Cuando hay conexión, sincroniza FIFO contra API REST
 5. Backend valida, persiste en PostgreSQL con RLS y encola jobs async en BullMQ

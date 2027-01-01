@@ -23,8 +23,9 @@ estimaciones, no datos de una fábrica real.
 
 - **Línea 1** (EXT-01, SAZ-01, PES-01), 5.400 bolsas/h. **Línea 2** (EXT-02, SAZ-02, PES-02), 3.600 bolsas/h.
   Control (CTL-01) alterna una hora con cada una. LAB-01 está inactivo.
-- **Mezclas**: MEZ-01 prepara la masa de la línea 1 y MEZ-02 la de la línea 2. Hacen lo que gasta su extrusora más
-  su merma (0,5 a 1,8 %), contado en bolsas equivalentes. Un ajuste corto de la extrusora lo absorbe la tolva; si la
+- En cada parte, `produced_quantity` son las bolsas buenas y `defect_quantity` las defectuosas, aparte.
+- **Mezclas**: MEZ-01 prepara la masa de la línea 1 y MEZ-02 la de la línea 2. Sus buenas son lo que gasta su
+  extrusora (buenas y defectuosas de esta) y su merma (0,5 a 1,8 %) va aparte, contado en bolsas equivalentes. Un ajuste corto de la extrusora lo absorbe la tolva; si la
   extrusora se avería o cambia de producto, la mezcladora también para.
 - **Solo cuentan las bolsas de PES-01 y PES-02** (`workstations.counts_output`). Los demás puestos apuntan tiempo,
   paradas y su propia cantidad para el OEE, pero no suman en la orden ni en la producción diaria.

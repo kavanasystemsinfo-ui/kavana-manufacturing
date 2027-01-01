@@ -229,6 +229,27 @@ describe.skipIf(!HAS_DATABASE)('CoreMesProductionService contra base de datos re
       expect(stored.event_fingerprint).toHaveLength(64);
     });
 
+    it('el avance de la orden suma las 80 buenas, no las 100 fabricadas (T-230)', async () => {
+      const dto = workBlock({ order_id: orderA, produced_quantity: 80, defect_quantity: 20 });
+
+      const result = await asTenant(TENANT_A, ids.operatorA1, 'operario', () => service().syncWorkBlock(dto));
+
+      expect(Number(result.order.produced_quantity)).toBe(80);
+      expect(Number(result.order.defect_quantity)).toBe(20);
+      expect(result.order.status).toBe('in_progress');
+    });
+
+    it('acepta un tramo solo de defectos y pone la orden en curso (T-230)', async () => {
+      const dto = workBlock({ order_id: orderA, produced_quantity: 0, defect_quantity: 20 });
+
+      const result = await asTenant(TENANT_A, ids.operatorA1, 'operario', () => service().syncWorkBlock(dto));
+
+      expect(result.synced).toBe(true);
+      expect(Number(result.order.produced_quantity)).toBe(0);
+      expect(Number(result.order.defect_quantity)).toBe(20);
+      expect(result.order.status).toBe('in_progress');
+    });
+
     it('un puesto intermedio registra su parte sin sumar en la orden ni llevársela', async () => {
       await rows(`UPDATE workstations SET counts_output = false WHERE tenant_id = $1::bigint AND id = $2::uuid`, [String(TENANT_A), ids.workstationA2]);
       try {

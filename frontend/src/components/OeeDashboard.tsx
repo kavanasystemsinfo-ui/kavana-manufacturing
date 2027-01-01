@@ -187,7 +187,7 @@ export function OeeDashboard() {
           </h3>
           <div className="grid grid-cols-2 gap-4 md:grid-cols-4">
             <div className={`rounded-lg p-3 ${isClassic ? 'bg-slate-50' : 'bg-kavana-dark/50'}`}>
-              <p className={`text-xs ${isClassic ? 'text-slate-500' : 'text-slate-400'}`}>Producción total</p>
+              <p className={`text-xs ${isClassic ? 'text-slate-500' : 'text-slate-400'}`}>Piezas buenas</p>
               <p className={`text-lg font-bold ${isClassic ? 'text-slate-900' : 'text-white'}`}>{summary.total_produced}</p>
             </div>
             <div className={`rounded-lg p-3 ${isClassic ? 'bg-slate-50' : 'bg-kavana-dark/50'}`}>
