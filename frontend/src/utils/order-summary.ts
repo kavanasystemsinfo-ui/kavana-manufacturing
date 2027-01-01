@@ -8,6 +8,7 @@ import { paradaHastaAhora } from './paradas.js';
 
 export interface SummaryOrder {
   id?: string;
+  status?: string | null;
   quantity?: number | string | null;
   produced_quantity?: number | string | null;
   defect_quantity?: number | string | null;
@@ -22,6 +23,8 @@ export interface SummaryLog {
   end_time: string;
   produced_quantity?: number | string | null;
   defect_quantity?: number | string | null;
+  /** Sigue en la cola del dispositivo. */
+  porEnviar?: boolean;
 }
 
 export interface OrderSummaryData {
@@ -31,6 +34,8 @@ export interface OrderSummaryData {
   remaining: number;
   /** 0-100, nunca pasa de 100. */
   pct: number;
+  /** La orden ya está terminada. */
+  completed: boolean;
   /** Defectos sobre el total fabricado (buenas + defectos), con un decimal. */
   defectRate: number;
   stopped: boolean;
@@ -82,6 +87,17 @@ export function blockMinutes(log: { start_time: string; end_time: string }): num
 }
 
 /**
+ * Piezas buenas de la orden que esperan en la cola. No se suman al avance: en un
+ * puesto intermedio no cuentan para la orden y la tablet no lo sabe.
+ */
+export function udsPorEnviar(
+  cola: Array<{ order_id: string; type: string; produced_quantity?: number | string | null }>,
+  orderId: string | null | undefined,
+): number {
+  return cola.filter((b) => b.order_id === orderId && b.type === 'produccion').reduce((suma, b) => suma + num(b.produced_quantity), 0);
+}
+
+/**
  * `openStop` es la parada en curso del operario. Está parado o no lo está, así que
  * manda en el estado aunque la pulsara en otra orden; su tiempo, en cambio, solo
  * se suma en la orden en la que paró.
@@ -101,6 +117,7 @@ export function summarizeOrder(order: SummaryOrder, logs: SummaryLog[], now: Dat
     defects,
     remaining: Math.max(0, planned - produced),
     pct: planned > 0 ? Math.min(100, Math.round((produced / planned) * 100)) : 0,
+    completed: order.status === 'completed',
     defectRate: made > 0 ? Math.round((defects / made) * 1000) / 10 : 0,
     stopped: openStop !== null,
     stopReason: humanizeReason(openStop?.downtime_reason),
@@ -131,6 +148,11 @@ function thousands(n: number): string {
 
 /** Una línea legible por bloque: «10:00–12:00 · 12.000 buenas · 40 defectos» o «10:20 · Parada: Faltan piezas». */
 export function describeBlock(log: SummaryLog): string {
+  const texto = describirTramo(log);
+  return log.porEnviar ? `${texto} · por enviar` : texto;
+}
+
+function describirTramo(log: SummaryLog): string {
   if (log.type === 'parada') {
     const reason = humanizeReason(log.downtime_reason) ?? 'sin motivo';
     // Una parada de menos de un minuto empieza y acaba a la misma hora: se enseña una sola vez.
@@ -151,9 +173,9 @@ export function minutesSince(since: string | null, now: Date = new Date()): numb
   return Number.isFinite(ms) && ms > 0 ? Math.floor(ms / 60000) : 0;
 }
 
-/** Etiqueta de estado de la orden: «Produciendo» o «En parada: motivo · 12 min». */
-export function statusLabel(summary: Pick<OrderSummaryData, 'stopped' | 'stopReason'>, stoppedMinutes: number): string {
-  if (!summary.stopped) return 'Produciendo';
+/** Etiqueta de estado de la orden: «Produciendo», «Completada» o «En parada: motivo · 12 min». */
+export function statusLabel(summary: Pick<OrderSummaryData, 'stopped' | 'stopReason'> & { completed?: boolean }, stoppedMinutes: number): string {
+  if (!summary.stopped) return summary.completed ? 'Completada' : 'Produciendo';
   const reason = summary.stopReason ? `: ${summary.stopReason}` : '';
   return `En parada${reason} · ${formatMinutes(stoppedMinutes)}`;
 }

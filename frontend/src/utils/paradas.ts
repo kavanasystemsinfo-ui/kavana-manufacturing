@@ -155,8 +155,8 @@ export function paradaHastaAhora(parada: OpenStop, ahora: Date = new Date()): My
   };
 }
 
-/** Paradas ya cerradas que aún no salen en lo que ha traído el servidor: no pueden desaparecer de la pantalla mientras se envían. */
-export function paradasSinLlegar(propios: MyTimeLog[], delServidor: MyTimeLog[]): MyTimeLog[] {
-  const llegadas = new Set(delServidor.map((l) => l.id));
-  return propios.filter((p) => p.type === 'parada' && !llegadas.has(p.id));
+/** Partes propios que aún no salen en lo que ha traído el servidor: no pueden faltar en pantalla mientras se envían. */
+export function partesSinLlegar(propios: MyTimeLog[], delServidor: MyTimeLog[]): MyTimeLog[] {
+  const llegados = new Set(delServidor.map((l) => l.id));
+  return propios.filter((p) => !llegados.has(p.id));
 }

@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { useHmiStore, triggerSyncEngine } from '../store/hmi-store.js';
+import { useHmiStore, triggerSyncEngine, ponerAlDia } from '../store/hmi-store.js';
 import { mapCustomFieldsToUI } from '../utils/customFieldsMapper.js';
 import { toHHMM } from '../utils/quick-block.js';
 import { tramoDelParte } from '../utils/tramo-parte.js';
@@ -139,7 +139,19 @@ export function useOperatorPanel(): OperatorPanelState {
     void hmi.loadOperatorContext();
     void hmi.loadCapabilities();
     void hmi.loadAvailableOrders();
+    void hmi.recontarCola();
     void triggerSyncEngine();
+  }, []);
+
+  // Al recuperar la red o volver a la pestaña, la orden y la cola pueden haber cambiado.
+  useEffect(() => {
+    const alVerse = () => { if (document.visibilityState === 'visible') ponerAlDia(); };
+    window.addEventListener('online', ponerAlDia);
+    document.addEventListener('visibilitychange', alVerse);
+    return () => {
+      window.removeEventListener('online', ponerAlDia);
+      document.removeEventListener('visibilitychange', alVerse);
+    };
   }, []);
 
   // La parada en curso y los partes propios: al entrar, al cambiar la cola y al acabar un envío.
