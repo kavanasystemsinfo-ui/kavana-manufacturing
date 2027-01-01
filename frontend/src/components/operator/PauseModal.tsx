@@ -34,6 +34,8 @@ export function PauseModal({ isOpen, onClose, onConfirm }: PauseModalProps) {
       await onConfirm(clean);
       reset();
       onClose();
+    } catch {
+      setError('No se ha podido guardar la parada en este dispositivo. Vuelve a intentarlo.');
     } finally {
       setIsSubmitting(false);
     }

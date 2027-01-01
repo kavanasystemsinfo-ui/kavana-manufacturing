@@ -148,15 +148,17 @@ export function OperatorPanel() {
     selectOrder,
     lastBlock,
     repeatLastBlock,
+    stopMinutesInForm,
   } = useOperatorPanel();
 
   // Qué decir cuando no hay órdenes: si el problema es que no tiene puesto, el
   // mensaje tiene que decírselo a quien pueda arreglarlo.
   const emptyState = ordersEmptyState(orderSearch, assignedWorkstationName);
   const selectedOrder = useHmiStore((s) => s.selectedOrder);
+  const openStop = useHmiStore((s) => s.openStop);
   const { logs: orderLogs } = useOrderLogs(orderId ?? null, workstationId ?? null);
   const quality = useStationQuality(orderId ?? null, workstationId ?? null);
-  const summary = summarizeOrder((activeOrder ?? selectedOrder ?? {}) as SummaryOrder, orderLogs);
+  const summary = summarizeOrder((activeOrder ?? selectedOrder ?? {}) as SummaryOrder, orderLogs, new Date(), openStop);
 
   const [isEditingFields, setIsEditingFields] = useState(false);
   // La tarjeta de campos propios solo se pinta si hay algo que enseñar: vacía dejaba un hueco (T-203).
@@ -170,7 +172,7 @@ export function OperatorPanel() {
     handleResume,
     labelOf,
     dateLabel,
-  } = useOperatorActions(availableOrders);
+  } = useOperatorActions(availableOrders, setErrorMsg);
 
   // Note: We are using both selectors and hook. This may cause duplication but ensures we have both.
   // For simplicity, we could rely solely on the hook, but the goal was to demonstrate selectors.
@@ -341,6 +343,7 @@ export function OperatorPanel() {
                 defectQuantity={defectQuantity}
                 observations={observations}
                 suggestedStart={suggestBlockStart(orderLogs)}
+                stopMinutes={stopMinutesInForm}
                 workstationId={workstationId ?? null}
                 busy={isMutating || isSyncing}
                 onStartTime={setStartTime}

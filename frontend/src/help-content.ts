@@ -79,8 +79,8 @@ Estos campos son de solo lectura. Si crees que hay un error, contacta al supervi
     {
       title: 'Botones principales',
       content: `• Registrar — Comienza un bloque de trabajo (producción)
-• Pausar — Detiene temporalmente (almuerzo, descanso, cambio)
-• Reanudar — Continúa la producción tras pausa
+• Pausar — Apunta que la máquina se para y por qué (avería, descanso, cambio)
+• Reanudar — Acaba la parada y la guarda con su duración. Si sales con una parada abierta, acaba a esa hora
 • Terminar — Finaliza la orden y registra cantidades finales
 Las cantidades producidas y defectos se suben automáticamente.`,
     },

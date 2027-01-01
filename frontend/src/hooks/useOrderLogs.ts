@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { fetchOrderLogs, type MyTimeLog } from '../api/my-time-logs.js';
 import { useHmiStore } from '../store/hmi-store.js';
 import { logsDePuesto } from '../utils/order-summary.js';
+import { paradasSinLlegar } from '../utils/paradas.js';
 
 /**
  * Partes de la orden abierta en el puesto del operario. Se recarga cuando cambia la cola offline o
@@ -13,6 +14,7 @@ export function useOrderLogs(orderId: string | null, workstationId: string | nul
   const [isLoading, setIsLoading] = useState(false);
   const pendingCount = useHmiStore((s) => s.pendingCount);
   const isSyncing = useHmiStore((s) => s.isSyncing);
+  const ownBlocks = useHmiStore((s) => s.ownBlocks);
 
   const refresh = useCallback(async () => {
     if (!orderId) {
@@ -33,6 +35,9 @@ export function useOrderLogs(orderId: string | null, workstationId: string | nul
     void refresh();
   }, [refresh, pendingCount, isSyncing]);
 
-  const propios = useMemo(() => logsDePuesto(logs, workstationId), [logs, workstationId]);
+  const propios = useMemo(() => {
+    const paradas = paradasSinLlegar(ownBlocks, logs).filter((p) => p.order_id === orderId);
+    return logsDePuesto([...logs, ...paradas], workstationId);
+  }, [logs, ownBlocks, orderId, workstationId]);
   return { logs: propios, isLoading };
 }

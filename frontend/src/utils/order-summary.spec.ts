@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import type { OpenStop } from '../db/local-db.js';
 import { describeBlock, formatMinutes, humanizeReason, logsDePuesto, minutesSince, statusLabel, summarizeOrder, type SummaryLog } from './order-summary.js';
 
 const log = (id: string, type: SummaryLog['type'], start: string, end: string, extra: Partial<SummaryLog> = {}): SummaryLog => ({
@@ -28,51 +29,38 @@ describe('summarizeOrder', () => {
     expect(summarizeOrder({ quantity: 0, produced_quantity: 5 }, []).pct).toBe(0);
   });
 
-  it('está parada si el último bloque es una parada, con su motivo', () => {
-    const s = summarizeOrder({ quantity: 100 }, [
+  const abierta: OpenStop = {
+    operator_id: 'op', id: 'abierta', tenant_id: '1', order_id: 'A', workstation_id: 'PES',
+    downtime_reason: 'Faltan piezas', start_time: '2026-11-02T10:20:00Z', retrasada: false,
+  };
+  const ahora = new Date('2026-11-02T10:35:00Z');
+
+  it('está parada si hay una parada en curso, con su motivo, y cuenta hasta ahora', () => {
+    const s = summarizeOrder({ id: 'A', quantity: 100 }, [log('1', 'produccion', '2026-11-02T08:00:00Z', '2026-11-02T10:00:00Z')], ahora, abierta);
+    expect(s).toMatchObject({ stopped: true, stopReason: 'Faltan piezas', stoppedSince: '2026-11-02T10:20:00Z', stopsCount: 1, stopMinutes: 15 });
+  });
+
+  it('tras reanudar, el último parte es una parada cerrada y la orden está produciendo', () => {
+    const s = summarizeOrder({ id: 'A', quantity: 100 }, [
       log('1', 'produccion', '2026-11-02T08:00:00Z', '2026-11-02T10:00:00Z'),
-      log('2', 'parada', '2026-11-02T10:20:00Z', '2026-11-02T10:20:00Z', { downtime_reason: 'Faltan piezas' }),
-    ]);
-    expect(s.stopped).toBe(true);
-    expect(s.stopReason).toBe('Faltan piezas');
-    expect(s.stoppedSince).toBe('2026-11-02T10:20:00Z');
+      log('2', 'parada', '2026-11-02T10:20:00Z', '2026-11-02T10:30:00Z', { downtime_reason: 'Faltan piezas' }),
+    ], ahora);
+    expect(s).toMatchObject({ stopped: false, stopReason: null, stoppedSince: null, stopsCount: 1, stopMinutes: 10 });
   });
 
-  it('deja de estar parada cuando después hay un bloque de producción', () => {
-    const s = summarizeOrder({ quantity: 100 }, [
-      log('2', 'parada', '2026-11-02T10:20:00Z', '2026-11-02T10:20:00Z', { downtime_reason: 'Faltan piezas' }),
-      log('3', 'produccion', '2026-11-02T10:40:00Z', '2026-11-02T10:41:00Z'),
-    ]);
-    expect(s.stopped).toBe(false);
-    expect(s.stopReason).toBeNull();
-    expect(s.stoppedSince).toBeNull();
-    expect(s.stopsCount).toBe(1);
+  it('con otra orden abierta se sigue viendo parado, pero el tiempo es de la orden donde paró', () => {
+    const s = summarizeOrder({ id: 'B', quantity: 100 }, [], ahora, abierta);
+    expect(s).toMatchObject({ stopped: true, stopReason: 'Faltan piezas', stopsCount: 0, stopMinutes: 0 });
   });
 
-  it('suma los minutos de las paradas con duración y ordena los recientes de nuevo a viejo', () => {
+  it('una parada dura lo que va de su inicio a su fin, y los recientes van de nuevo a viejo', () => {
     const s = summarizeOrder({ quantity: 100 }, [
       log('a', 'parada', '2026-11-02T08:00:00Z', '2026-11-02T08:20:00Z'),
       log('b', 'parada', '2026-11-02T09:00:00Z', '2026-11-02T09:25:00Z'),
       log('c', 'produccion', '2026-11-02T10:00:00Z', '2026-11-02T11:00:00Z'),
     ]);
-    expect(s.stopMinutes).toBe(120);
+    expect(s.stopMinutes).toBe(45);
     expect(s.recent.map((l) => l.id)).toEqual(['c', 'b', 'a']);
-  });
-
-  it('una parada con inicio igual a fin dura hasta el bloque siguiente', () => {
-    const s = summarizeOrder({ quantity: 100 }, [
-      log('p1', 'parada', '2026-11-02T10:20:00Z', '2026-11-02T10:20:00Z', { downtime_reason: 'Falta material' }),
-      log('r1', 'produccion', '2026-11-02T10:50:00Z', '2026-11-02T10:51:00Z'),
-    ], new Date('2026-11-02T12:00:00Z'));
-    expect(s.stopMinutes).toBe(30);
-    expect(s.stopsCount).toBe(1);
-  });
-
-  it('la parada en curso cuenta hasta ahora', () => {
-    const s = summarizeOrder({ quantity: 100 }, [
-      log('p1', 'parada', '2026-11-02T10:20:00Z', '2026-11-02T10:20:00Z'),
-    ], new Date('2026-11-02T10:35:00Z'));
-    expect(s.stopMinutes).toBe(15);
   });
 
   it('enseña como mucho 5 bloques recientes', () => {

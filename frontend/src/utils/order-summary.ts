@@ -3,7 +3,11 @@
  * qué partes lleva su puesto. Todo sale de la orden y de sus bloques; nada se
  * recalcula en el servidor.
  */
+import type { OpenStop } from '../db/local-db.js';
+import { paradaHastaAhora } from './paradas.js';
+
 export interface SummaryOrder {
+  id?: string;
   quantity?: number | string | null;
   produced_quantity?: number | string | null;
   defect_quantity?: number | string | null;
@@ -72,37 +76,24 @@ function minutesBetween(startMs: number, endMs: number): number {
   return Number.isFinite(startMs) && Number.isFinite(endMs) && endMs > startMs ? (endMs - startMs) / 60000 : 0;
 }
 
+/** Lo que dura un parte: fin menos inicio, la misma regla que usa el servidor para el OEE. */
+export function blockMinutes(log: { start_time: string; end_time: string }): number {
+  return minutesBetween(Date.parse(log.start_time), Date.parse(log.end_time));
+}
+
 /**
- * Una parada se registra con inicio = fin (el instante en que se pulsa), así que
- * dura hasta que empieza el bloque siguiente; la última, hasta `nowMs`. Si el
- * bloque declara una duración mayor, vale esa.
+ * `openStop` es la parada en curso del operario. Está parado o no lo está, así que
+ * manda en el estado aunque la pulsara en otra orden; su tiempo, en cambio, solo
+ * se suma en la orden en la que paró.
  */
-export function stopMinutesOf(log: { start_time: string; end_time: string }, nextStartMs: number | null, nowMs: number): number {
-  const start = Date.parse(log.start_time);
-  const declared = minutesBetween(start, Date.parse(log.end_time));
-  const untilNext = minutesBetween(start, nextStartMs ?? nowMs);
-  return Math.max(declared, untilNext);
-}
-
-/** Inicio del primer bloque posterior al dado, o null si es el último. */
-export function nextStartMs(sortedAsc: Array<{ start_time: string }>, index: number): number | null {
-  const from = Date.parse(sortedAsc[index].start_time);
-  const next = sortedAsc.slice(index + 1).find((l) => Date.parse(l.start_time) > from);
-  return next ? Date.parse(next.start_time) : null;
-}
-
-export function summarizeOrder(order: SummaryOrder, logs: SummaryLog[], now: Date = new Date()): OrderSummaryData {
+export function summarizeOrder(order: SummaryOrder, logs: SummaryLog[], now: Date = new Date(), openStop: OpenStop | null = null): OrderSummaryData {
   const planned = num(order.quantity);
   const produced = num(order.produced_quantity);
   const defects = num(order.defect_quantity);
   const sorted = [...logs].sort(byStartDesc);
-  const paradas = logs.filter((l) => l.type === 'parada');
-  const asc = [...logs].sort((a, b) => Date.parse(a.start_time) - Date.parse(b.start_time));
-  const stopMinutes = asc.reduce(
-    (sum, l, i) => (l.type === 'parada' ? sum + stopMinutesOf(l, nextStartMs(asc, i), now.getTime()) : sum),
-    0,
-  );
-  const last = sorted[0];
+  const paradas: Array<{ start_time: string; end_time: string }> = logs.filter((l) => l.type === 'parada');
+  if (openStop && openStop.order_id === order.id) paradas.push(paradaHastaAhora(openStop, now));
+  const stopMinutes = paradas.reduce((sum, l) => sum + blockMinutes(l), 0);
   const made = produced + defects;
   return {
     planned,
@@ -111,9 +102,9 @@ export function summarizeOrder(order: SummaryOrder, logs: SummaryLog[], now: Dat
     remaining: Math.max(0, planned - produced),
     pct: planned > 0 ? Math.min(100, Math.round((produced / planned) * 100)) : 0,
     defectRate: made > 0 ? Math.round((defects / made) * 1000) / 10 : 0,
-    stopped: last?.type === 'parada',
-    stopReason: last?.type === 'parada' ? humanizeReason(last.downtime_reason) : null,
-    stoppedSince: last?.type === 'parada' ? last.start_time : null,
+    stopped: openStop !== null,
+    stopReason: humanizeReason(openStop?.downtime_reason),
+    stoppedSince: openStop?.start_time ?? null,
     stopsCount: paradas.length,
     stopMinutes: Math.round(stopMinutes),
     recent: sorted.slice(0, RECENT_LIMIT),
@@ -142,7 +133,7 @@ function thousands(n: number): string {
 export function describeBlock(log: SummaryLog): string {
   if (log.type === 'parada') {
     const reason = humanizeReason(log.downtime_reason) ?? 'sin motivo';
-    // La del simulador trae su final; la que se pulsa en el panel empieza y acaba en el mismo instante.
+    // Una parada de menos de un minuto empieza y acaba a la misma hora: se enseña una sola vez.
     const inicio = hhmm(log.start_time);
     const fin = hhmm(log.end_time);
     return `${fin === inicio ? inicio : `${inicio}–${fin}`} · Parada: ${reason}`;
