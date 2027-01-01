@@ -121,9 +121,9 @@ describe.skipIf(!HAS_DATABASE)('OEE: el objetivo sale del modelo de la orden', (
     );
 
     expect(resumen.total_produced).toBe(800);
-    expect(resumen.performance).toBe(80);
-    expect(resumen.quality).toBe(97.5);
-    expect(resumen.oee).toBeCloseTo(78, 0); // 1 × 0,8 × 0,975
+    expect(resumen.performance).toBe(82); // (800 + 20) en 4 h frente a 250/h
+    expect(resumen.quality).toBe(97.56);
+    expect(resumen.oee).toBeCloseTo(80, 0); // 1 × 0,82 × 0,9756
   });
 
   it('si el puesto cambia de producto, cada hora se mide con el ritmo del suyo', async () => {

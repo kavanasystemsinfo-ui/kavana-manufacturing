@@ -5,8 +5,8 @@ import { postgresPool } from '../../db/postgres.provider.js';
 /**
  * El recálculo y el panel tienen que dar el mismo número. Se prueba con la
  * misma jornada que usa la prueba del cálculo: cuatro horas produciendo 800
- * piezas con 20 defectos, una hora parada y un objetivo de 250 por hora.
- * Disponibilidad 80 %, rendimiento 80 %, calidad 97,5 %, OEE 62,4 %.
+ * piezas buenas y 20 defectuosas, una hora parada y un objetivo de 250 por hora.
+ * Disponibilidad 80 %, rendimiento 82 %, calidad 97,56 %, OEE 64 %.
  */
 
 vi.mock('../../db/postgres.provider.js', () => ({
@@ -66,7 +66,7 @@ describe('Recálculo del OEE en cola', () => {
 
     const insercion = consultas.find((c) => c.sql.includes('INSERT INTO oee_metrics'));
     expect(insercion).toBeDefined();
-    expect(insercion?.params).toEqual(['1', 'ws-1', '2026-07-04', 80, 80, 97.5, 62.4]);
+    expect(insercion?.params).toEqual(['1', 'ws-1', '2026-07-04', 80, 82, 97.56, 64]);
   });
 
   it('no queda ningún rendimiento inventado', async () => {

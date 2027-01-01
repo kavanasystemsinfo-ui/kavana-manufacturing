@@ -10,9 +10,14 @@
  * Las tres partes, como se explican en planta:
  * - Disponibilidad: de todo el tiempo registrado, cuánto se estuvo produciendo.
  *   Una parada que nadie apunta no existe, y eso se ve aquí.
- * - Rendimiento: piezas por hora frente al objetivo del modelo. Sin objetivo
- *   conocido es cero, no un valor inventado.
- * - Calidad: piezas buenas sobre piezas producidas.
+ * - Rendimiento: piezas fabricadas por hora, buenas y defectuosas, frente al
+ *   objetivo del modelo (si solo contaran las buenas, cada defecto penalizaría
+ *   dos veces). Sin objetivo conocido es cero, no un valor inventado.
+ * - Calidad: piezas buenas sobre piezas fabricadas.
+ *
+ * En los partes y en las órdenes, `produced_quantity` son las piezas BUENAS y
+ * `defect_quantity` las defectuosas, aparte: es lo que apunta el operario.
+ * Fabricado = buenas + defectuosas.
  */
 
 export interface BloqueDeTrabajo {
@@ -27,7 +32,7 @@ export interface BloqueDeTrabajo {
 export interface ResumenDePartes {
   produccionMs: number;
   paradaMs: number;
-  producidas: number;
+  buenas: number;
   defectuosas: number;
 }
 
@@ -42,6 +47,12 @@ const HORA_MS = 3600 * 1000;
 
 const redondear = (valor: number): number => Math.round(valor * 100) / 100;
 
+/** Calidad en %: buenas sobre fabricadas (buenas + defectuosas). Sin nada fabricado, 0. */
+export function calcularCalidad(buenas: number, defectuosas: number): number {
+  const fabricadas = buenas + defectuosas;
+  return fabricadas > 0 ? (buenas / fabricadas) * 100 : 0;
+}
+
 function duracionMs(bloque: BloqueDeTrabajo): number {
   const duracion = new Date(bloque.end_time).getTime() - new Date(bloque.start_time).getTime();
   // Un parte con fechas al revés o ilegibles no puede sumar tiempo.
@@ -51,21 +62,21 @@ function duracionMs(bloque: BloqueDeTrabajo): number {
 export function resumirBloques(bloques: BloqueDeTrabajo[]): ResumenDePartes {
   let produccionMs = 0;
   let paradaMs = 0;
-  let producidas = 0;
+  let buenas = 0;
   let defectuosas = 0;
 
   for (const bloque of bloques) {
     const duracion = duracionMs(bloque);
     if (bloque.type === 'produccion') {
       produccionMs += duracion;
-      producidas += Number(bloque.produced_quantity ?? 0);
+      buenas += Number(bloque.produced_quantity ?? 0);
       defectuosas += Number(bloque.defect_quantity ?? 0);
     } else if (bloque.type === 'parada') {
       paradaMs += duracion;
     }
   }
 
-  return { produccionMs, paradaMs, producidas, defectuosas };
+  return { produccionMs, paradaMs, buenas, defectuosas };
 }
 
 export function calcularOee(input: {
@@ -79,14 +90,11 @@ export function calcularOee(input: {
     tiempoRegistradoMs > 0 ? (resumen.produccionMs / tiempoRegistradoMs) * 100 : 0;
 
   const piezasPorHora =
-    resumen.produccionMs > 0 ? resumen.producidas / (resumen.produccionMs / HORA_MS) : 0;
+    resumen.produccionMs > 0 ? (resumen.buenas + resumen.defectuosas) / (resumen.produccionMs / HORA_MS) : 0;
   const performance =
     input.targetRate > 0 ? Math.min((piezasPorHora / input.targetRate) * 100, 100) : 0;
 
-  const quality =
-    resumen.producidas > 0
-      ? Math.max(((resumen.producidas - resumen.defectuosas) / resumen.producidas) * 100, 0)
-      : 0;
+  const quality = calcularCalidad(resumen.buenas, resumen.defectuosas);
 
   const oee = (availability / 100) * (performance / 100) * (quality / 100) * 100;
 

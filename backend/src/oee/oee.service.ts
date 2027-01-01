@@ -28,7 +28,9 @@ export interface OeeSummary {
   oee: number;
   total_production_time_ms: number;
   total_downtime_ms: number;
+  /** Piezas buenas del periodo. Lo fabricado es `total_produced + total_defects`. */
   total_produced: number;
+  /** Piezas defectuosas, aparte de las buenas. */
   total_defects: number;
   period_start: string;
   period_end: string;
@@ -106,7 +108,7 @@ export class OeeService {
       oee: calculado.oee,
       total_production_time_ms: resumen.produccionMs,
       total_downtime_ms: resumen.paradaMs,
-      total_produced: resumen.producidas,
+      total_produced: resumen.buenas,
       total_defects: resumen.defectuosas,
       period_start: startDate,
       period_end: endDate,

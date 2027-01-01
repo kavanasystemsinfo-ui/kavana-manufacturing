@@ -127,9 +127,9 @@ describe('AnalyticsService.getOeeDaily', () => {
     expect(serie).toHaveLength(1);
     expect(serie[0].date).toBe('2026-07-04');
     expect(serie[0].availability).toBe(80);
-    expect(serie[0].performance).toBe(80);
-    expect(serie[0].quality).toBe(97.5);
-    expect(serie[0].oee).toBe(62.4);
+    expect(serie[0].performance).toBe(82);
+    expect(serie[0].quality).toBe(97.56);
+    expect(serie[0].oee).toBe(64);
   });
 
   it('no mete el tiempo de parada en el rendimiento ni en la calidad', async () => {
@@ -158,9 +158,9 @@ describe('AnalyticsService.getOeeDaily', () => {
 
     expect(serie).toHaveLength(1);
     expect(serie[0].availability).toBe(80);
-    expect(serie[0].performance).toBe(90);
-    expect(serie[0].quality).toBe(97.78);
-    expect(serie[0].oee).toBe(70.4);
+    expect(serie[0].performance).toBe(92);
+    expect(serie[0].quality).toBe(97.83);
+    expect(serie[0].oee).toBe(72);
   });
 
   it('devuelve la serie ordenada por d�a', async () => {
@@ -227,7 +227,8 @@ describe('AnalyticsService.getOeeHourly', () => {
 
     expect(serie).toHaveLength(1);
     expect(serie[0].availability).toBe(80);
-    expect(serie[0].performance).toBe(50);
-    expect(serie[0].quality).toBe(96);
+    // 250 buenas y 10 defectuosas: 260 fabricadas frente a 500 esperadas
+    expect(serie[0].performance).toBe(52);
+    expect(serie[0].quality).toBe(96.15);
   });
 });

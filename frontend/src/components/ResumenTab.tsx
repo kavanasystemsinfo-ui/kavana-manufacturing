@@ -135,7 +135,7 @@ export function ResumenTab({ panel }: Props) {
                   <p className="text-2xl font-bold text-slate-900">{formatNumber(rendimiento.objetivo)} unidades</p>
                 </div>
                 <div className="flex-1">
-                  <p className="text-sm font-medium text-slate-700">Producción real</p>
+                  <p className="text-sm font-medium text-slate-700">Piezas buenas</p>
                   <p className={`text-2xl font-bold ${COLOR_NIVEL[rendimiento.nivel].texto}`}>
                     {formatNumber(rendimiento.real)} unidades
                   </p>

@@ -99,7 +99,7 @@ Botones principales
 • Pausar — Detiene temporalmente (almuerzo, descanso, cambio)
 • Reanudar — Continúa la producción tras pausa
 • Terminar — Finaliza la orden y registra cantidades finales
-Las cantidades producidas y defectos se suben automáticamente.
+Las piezas buenas y los defectos se suben automáticamente.
 
 Registro de producción
 A medida que trabajas, el sistema acumula tiempo de producción y conteo de piezas. Si pierdes conexión, los datos quedan guardados localmente y se sincronizan cuando vuelve la red.
@@ -115,7 +115,7 @@ Es el puente entre la gestión administrativa y la planta. Como supervisor puede
 Pestaña "Órdenes"
 Lista todas las órdenes del tenant. Para cada una se muestra:
 • Modelo y puesto asignado
-• Barra de progreso (producido / objetivo en %)
+• Barra de progreso (piezas buenas / objetivo en %)
 • Estado (Pendiente, En Progreso, Completada, Cancelada)
 • Botones: Registrar, Completar, Actividad, Eliminar
 Haz clic en "Actividad" para expandir la línea de tiempo de bloques de trabajo de la orden.
@@ -145,7 +145,7 @@ Al expandir una orden verás los bloques de trabajo:
 • Tipo (producción, parada, calidad)
 • Duración formateada
 • Operario que lo realizó
-• Cantidades producidas y defectos
+• Piezas buenas y defectuosas
 • Razón de la parada, si aplica
 
 Refresco automático
