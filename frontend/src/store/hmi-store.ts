@@ -1,7 +1,9 @@
 import { create } from 'zustand';
 import { sendStationCheck } from '../api/quality.js';
 import type { MedidasCalidad, ResultadoCalidad } from '../utils/quality-rules.js';
-import { localDb, type OfflineWorkBlock } from '../db/local-db.js';
+import { localDb, type OfflineWorkBlock, type OpenStop } from '../db/local-db.js';
+import { fetchMyTimeLogs, type MyTimeLog } from '../api/my-time-logs.js';
+import { finDeParada, inicioDeParada, repartir, trozosDeProduccion } from '../utils/paradas.js';
 import { ApiError, callApiWithTimeout } from '../api/client.js';
 import { fetchCapabilities, type TenantCapabilities } from '../api/admin.js';
 
@@ -30,6 +32,17 @@ export interface AvailableOrder {
   created_at: string;
   updated_at: string;
 }
+
+export interface ParteDeProduccion {
+  inicio: Date;
+  fin: Date;
+  buenas: number;
+  defectos: number;
+  observaciones: string | null;
+}
+
+/** Qué ha pasado al reanudar. `sin_tiempo`: el último parte ya contaba ese rato y no queda parada que guardar. */
+export type FinDeParada = { resultado: 'guardada' | 'ninguna' } | { resultado: 'sin_tiempo'; hasta: string };
 
 interface HmiState {
   currentStatus: ProductionStatus;
@@ -61,6 +74,11 @@ interface HmiState {
   ordersFreshSeq: number;
   selectedOrderCustomFields: Record<string, any> | null;
   
+  /** La parada en curso de este operario, aunque la pulsara en otra orden. */
+  openStop: OpenStop | null;
+  /** Sus partes: los últimos que ha traído el servidor y los que esperan en la cola. */
+  ownBlocks: MyTimeLog[];
+
   // Current tenant governance capabilities (cached offline in Dexie)
   capabilities: TenantCapabilities | null;
 
@@ -87,15 +105,12 @@ interface HmiState {
   selectOrder: (order: AvailableOrder) => void;
   /** Vuelve a la cola de órdenes sin tocar nada de lo ya registrado. */
   leaveOrder: () => void;
-  registerWorkBlock: (
-    type: 'produccion' | 'parada',
-    startTime: string,
-    endTime: string,
-    reason?: string | null,
-    producedQuantity?: number,
-    defectQuantity?: number,
-    observations?: string | null,
-  ) => Promise<void>;
+  /** Recupera la parada en curso y los partes propios; con red, también los del servidor. */
+  loadOwnBlocks: () => Promise<void>;
+  startStop: (reason: string) => Promise<void>;
+  endStop: () => Promise<FinDeParada>;
+  /** Registra el parte sin las paradas que caigan dentro. Devuelve el motivo si no se puede registrar. */
+  registerProduction: (parte: ParteDeProduccion) => Promise<string | null>;
   /** Guarda el control en el dispositivo y lo envía en cuanto haya red. Falla si no se puede guardar. */
   registerQualityCheck: (measurements: MedidasCalidad, result: ResultadoCalidad) => Promise<void>;
   loadOrder: (orderId: string) => Promise<void>;
@@ -153,6 +168,124 @@ async function loadQueueCounters() {
   const rechazados = controles.filter((c) => c.error).length;
   useHmiStore.getState().setPendingCount((await localDb.offlineBlocks.count()) + controles.length - rechazados);
   useHmiStore.getState().setFailedCount((await localDb.failedBlocks.count()) + rechazados);
+  await refrescarPropios();
+}
+
+/** El operario de la sesión. Se mira el token para no esperar al servidor al recargar. */
+function operarioActual(): string {
+  return useHmiStore.getState().operatorId ?? getTenantContextFromToken().userId;
+}
+
+// Los partes propios hacen falta para no mandar tiempos que se pisen. La copia se
+// guarda en el dispositivo y el motor de envío apunta en ella cada parte que
+// entrega, así que sin red sigue estando completa.
+const HORAS_PROPIOS = 48;
+const ESPERA_PROPIOS_MS = 3_000;
+/** De quién se han traído ya los partes desde que se abrió la pantalla. */
+let propiosCargadosDe: string | null = null;
+
+/** `enviado`: cuándo lo entregó esta tablet. Una respuesta pedida antes de eso no lo trae. */
+type ParteGuardado = MyTimeLog & { enviado?: number };
+const clavePropios = (operario: string) => `mis-partes:${operario}`;
+
+function comoParte(b: OfflineWorkBlock): MyTimeLog {
+  return {
+    id: b.id,
+    order_id: b.order_id,
+    workstation_id: b.workstation_id,
+    operator_id: b.operator_id,
+    type: b.type,
+    downtime_reason: b.downtime_reason,
+    start_time: b.start_time,
+    end_time: b.end_time,
+    produced_quantity: b.produced_quantity ?? null,
+    defect_quantity: b.defect_quantity ?? null,
+    observations: b.observations ?? null,
+    is_offline_event: b.is_offline_event,
+  };
+}
+
+/** Lo guardado del servidor más la cola. Se llama siempre dentro de una transacción. */
+async function propiosEnBase(operario: string): Promise<MyTimeLog[]> {
+  const copia = await localDb.snapshots.get(clavePropios(operario));
+  const guardados = (copia?.payload as ParteGuardado[] | undefined) ?? [];
+  const ids = new Set(guardados.map((b) => b.id));
+  const cola = (await localDb.offlineBlocks.toArray()).filter((b) => b.operator_id === operario && !ids.has(b.id));
+  return [...guardados, ...cola.map(comoParte)];
+}
+
+async function guardarPropios(operario: string, payload: ParteGuardado[]): Promise<void> {
+  await localDb.snapshots.put({
+    id: clavePropios(operario),
+    tenantId: useHmiStore.getState().tenantId,
+    payload,
+    updatedAt: new Date().toISOString(),
+  });
+}
+
+async function refrescarPropios(): Promise<void> {
+  const operario = operarioActual();
+  const [openStop, ownBlocks] = await localDb.transaction('r', localDb.openStops, localDb.offlineBlocks, localDb.snapshots, async () => [
+    (await localDb.openStops.get(operario)) ?? null,
+    await propiosEnBase(operario),
+  ] as const);
+  useHmiStore.setState({ openStop, ownBlocks });
+}
+
+/** Saca de la cola un parte que ya tiene el servidor y lo apunta en la copia, sin un hueco en medio. */
+async function pasarAEnviado(bloque: OfflineWorkBlock): Promise<void> {
+  await localDb.transaction('rw', localDb.offlineBlocks, localDb.snapshots, async () => {
+    const copia = await localDb.snapshots.get(clavePropios(bloque.operator_id));
+    const guardados = ((copia?.payload as ParteGuardado[] | undefined) ?? []).filter((b) => b.id !== bloque.id);
+    await guardarPropios(bloque.operator_id, [...guardados, { ...comoParte(bloque), enviado: Date.now() }]);
+    await localDb.offlineBlocks.delete(bloque.id);
+  });
+}
+
+/** Recién abierta la pantalla, un momento de espera para saber qué partes hay ya en el servidor. */
+async function esperarPropios(): Promise<void> {
+  if (!useHmiStore.getState().isOnline || propiosCargadosDe === operarioActual()) return;
+  await Promise.race([useHmiStore.getState().loadOwnBlocks(), esperar(ESPERA_PROPIOS_MS)]);
+}
+
+const esperar = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
+
+/** Lo que llevan igual todos los partes que salen de esta tablet. */
+function firmaDelDispositivo() {
+  return {
+    is_offline_event: !useHmiStore.getState().isOnline,
+    client_device_id: typeof navigator !== 'undefined' ? navigator.userAgent : 'unknown-device',
+    version: 1,
+    device_id: getDeviceId(),
+  };
+}
+
+/** Pasa la parada en curso a la cola, todo o nada: un doble toque encuentra la tabla vacía y no hace nada. */
+async function cerrarParada(operario: string, ahora: Date): Promise<FinDeParada & { parada?: OpenStop; bloque?: OfflineWorkBlock }> {
+  return localDb.transaction('rw', localDb.openStops, localDb.offlineBlocks, async () => {
+    const parada = await localDb.openStops.get(operario);
+    if (!parada) return { resultado: 'ninguna' };
+    await localDb.openStops.delete(operario);
+    const fin = finDeParada(parada, ahora);
+    if (!fin) return { resultado: 'sin_tiempo', hasta: parada.start_time, parada };
+    const bloque: OfflineWorkBlock = {
+      id: parada.id,
+      tenant_id: parada.tenant_id,
+      order_id: parada.order_id,
+      workstation_id: parada.workstation_id,
+      operator_id: parada.operator_id,
+      type: 'parada',
+      start_time: parada.start_time,
+      end_time: fin.toISOString(),
+      downtime_reason: parada.downtime_reason,
+      produced_quantity: 0,
+      defect_quantity: 0,
+      observations: null,
+      ...firmaDelDispositivo(),
+    };
+    await localDb.offlineBlocks.add(bloque);
+    return { resultado: 'guardada', parada, bloque };
+  });
 }
 
 // Copia de trabajo del dispositivo. La red en planta va a ratos, así que lo que
@@ -209,6 +342,8 @@ export const useHmiStore = create<HmiState>()((set, get) => ({
   selectedOrder: null,
   ordersFreshSeq: 0,
   selectedOrderCustomFields: null,
+  openStop: null,
+  ownBlocks: [],
   capabilities: null,
 
   setOnlineStatus: (status) => set({ isOnline: status }),
@@ -395,50 +530,114 @@ export const useHmiStore = create<HmiState>()((set, get) => ({
     }
   },
 
-  registerWorkBlock: async (type, startTime, endTime, reason, producedQuantity, defectQuantity, observations) => {
-    set({ isMutating: true });
-
-    const state = get();
-    const orderId = state.orderId;
-    const workstationId = state.workstationId;
-    const operatorId = state.operatorId;
-
-    if (!orderId || !workstationId || !operatorId) {
-      console.error('Cannot register work block: missing operator context (orderId, workstationId, or operatorId)');
-      set({ isMutating: false });
+  loadOwnBlocks: async () => {
+    await refrescarPropios();
+    if (!get().isOnline) return;
+    const operario = operarioActual();
+    const pedido = Date.now();
+    try {
+      // Más que el turno en curso: un parte puede empezar en el anterior, y con la
+      // planta cerrada la ventana de turno ya no incluye el día de hoy.
+      const logs = await fetchMyTimeLogs({
+        from: new Date(pedido - HORAS_PROPIOS * 3_600_000).toISOString(),
+        to: new Date(pedido + 3_600_000).toISOString(),
+      });
+      await localDb.transaction('rw', localDb.snapshots, async () => {
+        const copia = await localDb.snapshots.get(clavePropios(operario));
+        const ids = new Set(logs.map((l) => l.id));
+        const posteriores = ((copia?.payload as ParteGuardado[] | undefined) ?? []).filter((b) => (b.enviado ?? 0) >= pedido && !ids.has(b.id));
+        await guardarPropios(operario, [...logs, ...posteriores]);
+      });
+      propiosCargadosDe = operario;
+    } catch (error) {
+      console.warn('No se han podido traer los partes propios; se sigue con la copia:', error);
       return;
     }
+    await refrescarPropios();
+  },
 
-    const block: OfflineWorkBlock = {
-      id: generateClientEventId(),
-      tenant_id: state.tenantId,
-      order_id: orderId,
-      workstation_id: workstationId,
-      operator_id: operatorId,
-      type,
-      start_time: startTime,
-      end_time: endTime,
-      downtime_reason: reason ?? null,
-      produced_quantity: producedQuantity,
-      defect_quantity: defectQuantity,
-      observations: observations ?? null,
-      is_offline_event: !state.isOnline,
-      client_device_id: typeof navigator !== 'undefined' ? navigator.userAgent : 'unknown-device',
-      version: 1,
-      device_id: getDeviceId(),
-    };
-
+  startStop: async (reason) => {
+    const ahora = new Date(); // la hora del toque, no la de cuando acabe de guardarse
+    const { orderId, workstationId } = get();
+    const operario = operarioActual();
+    if (!orderId || !workstationId) throw new Error('No hay orden o puesto para la parada');
+    set({ isMutating: true });
     try {
-      await localDb.offlineBlocks.add(block);
-      // Actualizamos estado local optimista
-      set({ currentStatus: 'in_progress' });
-      await loadQueueCounters();
+      await esperarPropios();
+      await localDb.transaction('rw', localDb.openStops, localDb.offlineBlocks, localDb.snapshots, async () => {
+        if (await localDb.openStops.get(operario)) return; // doble toque: vale la primera
+        const { inicio, retrasada } = inicioDeParada(ahora, await propiosEnBase(operario));
+        await localDb.openStops.add({
+          operator_id: operario,
+          id: generateClientEventId(),
+          tenant_id: getTenantContextFromToken().tenantId,
+          order_id: orderId,
+          workstation_id: workstationId,
+          downtime_reason: reason.slice(0, 255), // lo que admite el servidor
+          start_time: inicio.toISOString(),
+          retrasada,
+        });
+      });
+      await refrescarPropios();
     } finally {
       set({ isMutating: false });
     }
-    
-    // Call triggerSyncEngine AFTER isMutating is set to false
     void triggerSyncEngine();
+  },
+
+  endStop: async () => {
+    const ahora = new Date();
+    set({ isMutating: true });
+    try {
+      const cierre = await cerrarParada(operarioActual(), ahora);
+      await loadQueueCounters();
+      return cierre;
+    } finally {
+      set({ isMutating: false });
+      void triggerSyncEngine();
+    }
+  },
+
+  registerProduction: async (parte) => {
+    const { orderId, workstationId, operatorId, tenantId } = get();
+    if (!orderId || !workstationId || !operatorId) {
+      return 'Todavía no se ha cargado tu puesto. Espera un momento y vuelve a intentarlo.';
+    }
+    set({ isMutating: true });
+    try {
+      await esperarPropios();
+      const guardado = await localDb.transaction('rw', localDb.offlineBlocks, localDb.openStops, localDb.snapshots, async () => {
+        const abierta = (await localDb.openStops.get(operatorId)) ?? null;
+        const trozos = trozosDeProduccion(parte, await propiosEnBase(operatorId), abierta);
+        const buenas = repartir(parte.buenas, trozos);
+        const defectos = repartir(parte.defectos, trozos);
+        await localDb.offlineBlocks.bulkAdd(trozos.map(([inicio, fin], i): OfflineWorkBlock => ({
+          id: generateClientEventId(),
+          tenant_id: tenantId,
+          order_id: orderId,
+          workstation_id: workstationId,
+          operator_id: operatorId,
+          type: 'produccion',
+          start_time: new Date(inicio).toISOString(),
+          end_time: new Date(fin).toISOString(),
+          downtime_reason: null,
+          produced_quantity: buenas[i],
+          defect_quantity: defectos[i],
+          observations: i === trozos.length - 1 ? parte.observaciones : null,
+          ...firmaDelDispositivo(),
+        })));
+        return trozos.length > 0;
+      });
+      if (!guardado) return 'En ese tramo estabas en parada, así que no hay producción que registrar. Revisa las horas.';
+      // Actualizamos estado local optimista
+      set({ currentStatus: 'in_progress' });
+      await loadQueueCounters();
+      return null;
+    } finally {
+      // Con isMutating puesto, el motor no arranca: primero se quita.
+      set({ isMutating: false });
+      void triggerSyncEngine();
+    }
   },
 
   registerQualityCheck: async (measurements, result) => {
@@ -537,7 +736,7 @@ export async function triggerSyncEngine() {
           method: 'POST',
           body: JSON.stringify(bloque),
         });
-        await localDb.offlineBlocks.delete(bloque.id);
+        await pasarAEnviado(bloque);
         esperaReintento = REINTENTO_INICIAL_MS;
       } catch (error) {
         const fallo = clasificarFallo(error);
@@ -564,6 +763,54 @@ export async function triggerSyncEngine() {
     await loadQueueCounters();
     if (aplazados.size > 0) programarReintento();
   }
+}
+
+/** Cuánto se espera al servidor al salir con una parada abierta. */
+const ESPERA_AL_SALIR_MS = 5_000;
+
+export interface SalidaConParada {
+  /** El último parte ya contaba ese rato: no hay parada que guardar. Hora ISO hasta la que llega. */
+  sinTiempoHasta: string | null;
+  /** El operario se queda: vuelve a estar en parada. */
+  deshacer: () => Promise<void>;
+}
+
+/** Al salir, la parada en curso acaba a esa hora. Con red se intenta enviar antes de que se borre lo local. */
+export async function cerrarParadaAlSalir(): Promise<SalidaConParada | null> {
+  const operario = operarioActual();
+  const cierre = await cerrarParada(operario, new Date());
+  const { parada, bloque } = cierre;
+  if (!parada) return null;
+  await loadQueueCounters();
+
+  if (bloque && useHmiStore.getState().isOnline) {
+    const limite = Date.now() + ESPERA_AL_SALIR_MS;
+    // Si ya había un envío en marcha, recoge también esta parada antes de acabar.
+    while (useHmiStore.getState().isSyncing && Date.now() < limite) await esperar(100);
+    await Promise.race([triggerSyncEngine(), esperar(Math.max(0, limite - Date.now()))]);
+  }
+
+  const deshacer = async () => {
+    const enviando = useHmiStore.getState().isSyncing;
+    useHmiStore.setState({ isMutating: true }); // que el motor no la coja mientras se recupera
+    try {
+      await localDb.transaction('rw', localDb.openStops, localDb.offlineBlocks, async () => {
+        if (!bloque) return void (await localDb.openStops.put(parada));
+        if (!enviando && (await localDb.offlineBlocks.get(bloque.id))) {
+          await localDb.offlineBlocks.delete(bloque.id);
+          await localDb.openStops.put(parada);
+          return;
+        }
+        // Ya ha salido hacia el servidor: la parada sigue donde se cortó.
+        await localDb.openStops.put({ ...parada, id: generateClientEventId(), start_time: bloque.end_time, retrasada: false });
+      });
+    } finally {
+      useHmiStore.setState({ isMutating: false });
+    }
+    await loadQueueCounters();
+    void triggerSyncEngine();
+  };
+  return { sinTiempoHasta: cierre.resultado === 'sin_tiempo' ? cierre.hasta : null, deshacer };
 }
 
 /**

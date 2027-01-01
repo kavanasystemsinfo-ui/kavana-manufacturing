@@ -3,7 +3,7 @@
  * de parada, listo para leer o pasar al compañero del turno siguiente.
  */
 import { calculateShiftKPI, type ShiftKPI } from './shift-kpi.js';
-import { formatMinutes, humanizeReason, nextStartMs, stopMinutesOf } from './order-summary.js';
+import { blockMinutes, formatMinutes, humanizeReason } from './order-summary.js';
 import { formatThousands } from './quick-block.js';
 
 export interface ShiftLog {
@@ -43,7 +43,7 @@ function num(value: number | string | null | undefined): number {
   return Number.isFinite(n) ? n : 0;
 }
 
-export function summarizeShift(logs: ShiftLog[], labelOf: (orderId: string) => string, now: Date = new Date()): ShiftSummary {
+export function summarizeShift(logs: ShiftLog[], labelOf: (orderId: string) => string): ShiftSummary {
   const sorted = [...logs].sort((a, b) => Date.parse(a.start_time) - Date.parse(b.start_time));
   const orders = new Map<string, ShiftOrderRow>();
   const stops = new Map<string, ShiftStopRow>();
@@ -58,14 +58,14 @@ export function summarizeShift(logs: ShiftLog[], labelOf: (orderId: string) => s
     return r;
   };
 
-  sorted.forEach((log, i) => {
+  sorted.forEach((log) => {
     const r = row(log.order_id);
     if (log.type === 'produccion') {
       r.good += num(log.produced_quantity);
       r.defects += num(log.defect_quantity);
       return;
     }
-    const minutes = stopMinutesOf(log, nextStartMs(sorted, i), now.getTime());
+    const minutes = blockMinutes(log);
     r.stops += 1;
     r.stopMinutes += minutes;
     stopMinutes += minutes;

@@ -34,6 +34,8 @@ const COMPARTIDO: Array<[string, string]> = [
   ['useOperatorPanel(', 'lógica del panel'],
   ['useOperatorActions(', 'pausar, reanudar y cierre de turno'],
   ['useOrderLogs(', 'bloques de la orden'],
+  ['orderLogs, new Date(), openStop)', 'estado de parada a partir de la parada en curso'],
+  ['stopMinutes={stopMinutesInForm}', 'aviso de los minutos de parada que se descuentan'],
 ];
 
 describe('paridad entre los diseños del panel de operario', () => {
@@ -48,7 +50,7 @@ describe('paridad entre los diseños del panel de operario', () => {
   it('ningún diseño registra bloques por su cuenta: pausar y reanudar salen del hook común', () => {
     for (const source of Object.values(DISENOS)) {
       expect(source).not.toContain("'parada'");
-      expect(source).not.toContain("registerWorkBlock(\n      'produccion'");
+      expect(source).not.toMatch(/startStop|endStop|registerProduction/);
     }
   });
 });

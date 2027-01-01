@@ -39,6 +39,25 @@ export interface OfflineQualityCheck {
   error?: string;
 }
 
+/**
+ * Parada en curso. Vive solo en la tablet mientras dura: hasta que no se reanuda
+ * no tiene hora de fin, y el servidor no admite un parte sin ella. Al reanudar
+ * pasa a `offlineBlocks` con su duración real.
+ */
+export interface OpenStop {
+  /** Es la clave de la tabla: así no puede haber dos a la vez del mismo operario. */
+  operator_id: string;
+  /** El identificador que tendrá el parte cuando se cierre. */
+  id: string;
+  tenant_id: string;
+  order_id: string;
+  workstation_id: string;
+  downtime_reason: string;
+  start_time: string;
+  /** Empieza después de pulsar Pausar, porque el último parte ya contaba ese rato como producción. */
+  retrasada: boolean;
+}
+
 export interface TenantConfig {
   tenantId: string;
   governanceVersion: number;
@@ -67,6 +86,7 @@ class KavanaHmiDatabase extends Dexie {
   tenantConfig!: Table<TenantConfig>;
   snapshots!: Table<LocalSnapshot>;
   offlineChecks!: Table<OfflineQualityCheck>;
+  openStops!: Table<OpenStop>;
 
   constructor() {
     super('KavanaHmiDatabase');
@@ -97,6 +117,10 @@ class KavanaHmiDatabase extends Dexie {
     this.version(6).stores({
       offlineChecks: 'id, checked_at, order_id',
     });
+    // Parada en curso, una por operario (T-228).
+    this.version(7).stores({
+      openStops: 'operator_id',
+    });
   }
 }
 
@@ -120,6 +144,7 @@ export async function purgeLocalData(): Promise<void> {
         localDb.tenantConfig.clear(),
         localDb.snapshots.clear(),
         localDb.offlineChecks.clear(),
+        localDb.openStops.clear(),
       ]);
     } catch {
       // Último recurso: nada local que purgar de forma fiable; el token ya

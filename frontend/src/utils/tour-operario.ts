@@ -90,7 +90,7 @@ export function toursOperario(o: OpcionesTourOperario): Record<PantallaOperario,
       anchor: 'orden-pausa',
       title: 'Pausar la producción',
       content:
-        'Si la máquina se para, pulsa Pausar y toca el motivo de la parada. Al volver a producir, pulsa Reanudar. El tiempo parado se cuenta solo.',
+        'Si la máquina se para, pulsa Pausar y toca el motivo de la parada. Al volver a producir, pulsa Reanudar. El tiempo parado se cuenta solo y se descuenta de tu parte de producción.',
     },
     ...(o.hayCalidad
       ? [{
@@ -119,7 +119,7 @@ export function toursOperario(o: OpcionesTourOperario): Record<PantallaOperario,
       anchor: 'orden-horas',
       title: 'Las horas',
       content:
-        'Vienen puestas: desde el fin del último parte de tu puesto hasta ahora. Si no es así, pulsa «Cambiar».',
+        'Vienen puestas: desde el fin de la última producción de tu puesto hasta ahora. Si has parado en medio, no hace falta que lo quites. Si no es así, pulsa «Cambiar».',
     },
     {
       id: 'orden-calculadoras',

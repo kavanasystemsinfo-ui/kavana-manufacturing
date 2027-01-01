@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import { formatMinutes } from '../../utils/order-summary.js';
 import { formatThousands, roundUpToFive, stepQuantity, toHHMM } from '../../utils/quick-block.js';
 import { CalculatorButtons } from './CalculatorButtons.js';
 
@@ -11,8 +12,10 @@ interface Props {
   producedQuantity: string;
   defectQuantity: string;
   observations: string;
-  /** Final del último bloque de hoy: se pone solo como hora de inicio si está vacía. */
+  /** Final de la última producción de hoy: se pone solo como hora de inicio si está vacía. */
   suggestedStart: string | null;
+  /** Minutos de parada dentro del tramo: no cuentan como producción y se dice antes de registrar. */
+  stopMinutes: number;
   /** Puesto del operario; con él se cargan sus calculadoras de embalaje. */
   workstationId: string | null;
   busy: boolean;
@@ -125,7 +128,7 @@ export function QuickBlockForm(props: Props) {
   }, [startTime, suggestedStart, onStartTime]);
   const startIsSuggested = !!suggestedStart && startTime === suggestedStart;
   // Con la hora ya puesta basta una línea; los campos salen si hay que cambiarla o falta.
-  // Se compara con lo que se puso solo, no con la sugerencia de ahora: una pausa la mueve.
+  // Se compara con lo que se puso solo, no con la sugerencia de ahora: otro parte del puesto la mueve.
   const hoursFolded = !!startTime && (startIsSuggested || startTime === applied.current) && !editHours;
 
   return (
@@ -161,7 +164,7 @@ export function QuickBlockForm(props: Props) {
               <button type="button" className={`mt-2 ${s.link}`} onClick={() => props.onStartTime(toHHMM(roundUpToFive(new Date())))}>
                 Poner la hora (redondeada)
               </button>
-              {startIsSuggested && <p className={s.hint}>Fin del bloque anterior</p>}
+              {startIsSuggested && <p className={s.hint}>Fin de la última producción</p>}
             </div>
             <div>
               <label className={s.label}>Hasta</label>
@@ -178,6 +181,8 @@ export function QuickBlockForm(props: Props) {
             </div>
           </div>
         )}
+
+        {props.stopMinutes > 0 && <p className={s.hours}>{props.stopMinutes === 1 ? 'Se descuenta' : 'Se descuentan'} {formatMinutes(props.stopMinutes)} de parada</p>}
 
         <div className="flex flex-wrap items-center gap-x-5">
           <CalculatorButtons

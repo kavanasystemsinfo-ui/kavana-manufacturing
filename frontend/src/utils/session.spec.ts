@@ -2,9 +2,12 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const { offline, failed, purge } = vi.hoisted(() => ({ offline: vi.fn(), failed: vi.fn(), purge: vi.fn() }));
 vi.mock('../db/local-db.js', () => ({
-  localDb: { offlineBlocks: { count: offline }, failedBlocks: { count: failed }, offlineChecks: { count: async () => 0 } },
+  localDb: { offlineBlocks: { count: offline }, failedBlocks: { count: failed }, offlineChecks: { count: async () => 0 }, openStops: { count: async () => 0 } },
   purgeLocalData: purge,
 }));
+
+// Salir con una parada abierta se prueba con la base de verdad en store/pausa.spec.ts.
+vi.mock('../store/hmi-store.js', () => ({ cerrarParadaAlSalir: async () => null }));
 
 import { cerrarSesion } from './session.js';
 

@@ -6,8 +6,12 @@ import { ApiError, SesionCaducadaError, callApiWithTimeout } from '../api/client
 // Mock dependencies
 vi.mock('../db/local-db.js', () => ({
   localDb: {
+    transaction: vi.fn(async (...args: unknown[]) => (args[args.length - 1] as () => unknown)()),
+    openStops: { get: vi.fn().mockResolvedValue(undefined) },
     offlineBlocks: {
       add: vi.fn(),
+      bulkAdd: vi.fn(),
+      toArray: vi.fn().mockResolvedValue([]),
       count: vi.fn().mockResolvedValue(0),
       orderBy: vi.fn().mockReturnValue({ toArray: vi.fn().mockResolvedValue([]) }),
       delete: vi.fn(),
@@ -181,59 +185,31 @@ describe('HmiStore (Zustand) - Work Blocks', () => {
     });
   });
 
+  // Aquí solo se mira qué se guarda; las paradas, con la base de verdad, en pausa.spec.ts.
+  const parte = { inicio: new Date('2026-11-02T08:00:00Z'), fin: new Date('2026-11-02T09:00:00Z'), buenas: 500, defectos: 10, observaciones: null };
+
   it('debería registrar un bloque de producción en offlineBlocks y actualizar cola', async () => {
-    const { registerWorkBlock } = useHmiStore.getState();
-    const startTime = new Date().toISOString();
-    const endTime = new Date(Date.now() + 3600000).toISOString();
+    expect(await useHmiStore.getState().registerProduction(parte)).toBeNull();
 
-    await registerWorkBlock(
-      'produccion', 
-      startTime, endTime, 
-      null, 500, 10
-    );
-
-    expect(localDb.offlineBlocks.add).toHaveBeenCalledTimes(1);
-    const addedBlock = vi.mocked(localDb.offlineBlocks.add).mock.calls[0][0];
-    
-    expect(addedBlock.type).toBe('produccion');
-    expect(addedBlock.order_id).toBe('ord-1');
-    expect(addedBlock.workstation_id).toBe('ws-1');
-    expect(addedBlock.operator_id).toBe('op-1');
-    expect(addedBlock.produced_quantity).toBe(500);
-    expect(addedBlock.defect_quantity).toBe(10);
-    expect(addedBlock.start_time).toBe(startTime);
-    expect(addedBlock.end_time).toBe(endTime);
+    expect(localDb.offlineBlocks.bulkAdd).toHaveBeenCalledTimes(1);
+    const bloques = vi.mocked(localDb.offlineBlocks.bulkAdd).mock.calls[0][0];
+    expect(bloques).toHaveLength(1);
+    expect(bloques[0]).toMatchObject({
+      type: 'produccion',
+      order_id: 'ord-1',
+      workstation_id: 'ws-1',
+      operator_id: 'op-1',
+      produced_quantity: 500,
+      defect_quantity: 10,
+      start_time: '2026-11-02T08:00:00.000Z',
+      end_time: '2026-11-02T09:00:00.000Z',
+    });
   });
 
-  it('debería registrar un bloque de parada en offlineBlocks con motivo', async () => {
-    const { registerWorkBlock } = useHmiStore.getState();
-    const startTime = new Date().toISOString();
-    const endTime = new Date(Date.now() + 3600000).toISOString();
-
-    await registerWorkBlock(
-      'parada', 
-      startTime, endTime, 
-      'Avería máquina', undefined, undefined
-    );
-
-    expect(localDb.offlineBlocks.add).toHaveBeenCalledTimes(1);
-    const addedBlock = vi.mocked(localDb.offlineBlocks.add).mock.calls[0][0];
-    
-    expect(addedBlock.type).toBe('parada');
-    expect(addedBlock.order_id).toBe('ord-1');
-    expect(addedBlock.downtime_reason).toBe('Avería máquina');
-    expect(addedBlock.produced_quantity).toBeUndefined();
-  });
-
-  it('no debería registrar bloque si falta contexto del operario', async () => {
+  it('no debería registrar bloque si falta contexto del operario, y lo dice', async () => {
     useHmiStore.setState({ orderId: null, workstationId: null, operatorId: null });
-    const { registerWorkBlock } = useHmiStore.getState();
-    const startTime = new Date().toISOString();
-    const endTime = new Date(Date.now() + 3600000).toISOString();
-
-    await registerWorkBlock('produccion', startTime, endTime, null, 500, 10);
-
-    expect(localDb.offlineBlocks.add).not.toHaveBeenCalled();
+    expect(await useHmiStore.getState().registerProduction(parte)).toMatch(/puesto/);
+    expect(localDb.offlineBlocks.bulkAdd).not.toHaveBeenCalled();
   });
 });
 
@@ -412,6 +388,7 @@ describe('Motor de sync: controles de calidad', () => {
     vi.useFakeTimers();
     vi.clearAllMocks();
     vi.mocked(callApiWithTimeout).mockReset();
+    vi.mocked(localDb.snapshots.get).mockResolvedValue(undefined as never);
     colaDeBloques([]);
     cola = [control('c1', '08:00'), control('c2', '09:00')];
     vi.mocked(localDb.offlineChecks.orderBy).mockReturnValue({ toArray: async () => [...cola] } as never);

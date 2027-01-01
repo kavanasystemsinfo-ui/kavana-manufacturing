@@ -10,28 +10,27 @@ const prod = (order: string, start: string, end: string, good: number, bad = 0):
   produced_quantity: good,
   defect_quantity: bad,
 });
-const stop = (order: string, at: string, reason: string): ShiftLog => ({
+const stop = (order: string, start: string, end: string, reason: string): ShiftLog => ({
   order_id: order,
   type: 'parada',
   downtime_reason: reason,
-  start_time: at,
-  end_time: at,
+  start_time: start,
+  end_time: end,
 });
 
 const label = (id: string) => `Orden ${id}`;
-const now = new Date('2026-11-02T12:00:00Z');
 
 describe('summarizeShift', () => {
   const logs = [
     prod('4465', '2026-11-02T06:00:00Z', '2026-11-02T08:00:00Z', 1000, 20),
-    stop('4465', '2026-11-02T08:00:00Z', 'Falta material'),
+    stop('4465', '2026-11-02T08:00:00Z', '2026-11-02T08:20:00Z', 'Falta material'),
     prod('4465', '2026-11-02T08:30:00Z', '2026-11-02T09:00:00Z', 200, 5),
     prod('4470', '2026-11-02T09:00:00Z', '2026-11-02T10:00:00Z', 3000),
-    stop('4470', '2026-11-02T10:00:00Z', 'mantenimiento_menor'),
+    stop('4470', '2026-11-02T10:00:00Z', '2026-11-02T10:45:00Z', 'mantenimiento_menor'),
   ];
 
   it('suma buenas y defectos por orden, de más a menos producción', () => {
-    const s = summarizeShift(logs, label, now);
+    const s = summarizeShift(logs, label);
     expect(s.orders.map((o) => [o.label, o.good, o.defects])).toEqual([
       ['Orden 4470', 3000, 0],
       ['Orden 4465', 1200, 25],
@@ -39,17 +38,17 @@ describe('summarizeShift', () => {
     expect(s.kpi.buenas).toBe(4200);
   });
 
-  it('una parada dura hasta el bloque siguiente, y la última hasta ahora', () => {
-    const s = summarizeShift(logs, label, now);
+  it('una parada dura lo que va de su inicio a su fin, no hasta el parte siguiente', () => {
+    const s = summarizeShift(logs, label);
     expect(s.stops).toEqual([
-      { reason: 'Mantenimiento menor', count: 1, minutes: 120 },
-      { reason: 'Falta material', count: 1, minutes: 30 },
+      { reason: 'Mantenimiento menor', count: 1, minutes: 45 },
+      { reason: 'Falta material', count: 1, minutes: 20 },
     ]);
-    expect(s.stopMinutes).toBe(150);
+    expect(s.stopMinutes).toBe(65);
   });
 
   it('sin bloques todo es cero', () => {
-    const s = summarizeShift([], label, now);
+    const s = summarizeShift([], label);
     expect(s.orders).toEqual([]);
     expect(s.stopMinutes).toBe(0);
   });
@@ -58,9 +57,8 @@ describe('summarizeShift', () => {
 describe('shiftReportText', () => {
   it('escribe un resumen legible para el relevo', () => {
     const s = summarizeShift(
-      [prod('4465', '2026-11-02T06:00:00Z', '2026-11-02T08:00:00Z', 12000, 40), stop('4465', '2026-11-02T08:00:00Z', 'Falta material')],
+      [prod('4465', '2026-11-02T06:00:00Z', '2026-11-02T08:00:00Z', 12000, 40), stop('4465', '2026-11-02T08:00:00Z', '2026-11-02T08:20:00Z', 'Falta material')],
       label,
-      new Date('2026-11-02T08:20:00Z'),
     );
     const text = shiftReportText(s, { date: 'lunes 2 nov', operator: 'Ana', workstation: 'Extrusora' });
     expect(text).toContain('Cierre de turno · lunes 2 nov · Ana · Extrusora');

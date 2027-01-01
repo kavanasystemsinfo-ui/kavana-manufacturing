@@ -1,6 +1,6 @@
 /**
  * Ayudas del registro rápido de bloques: la hora de inicio sale sola del final
- * del bloque anterior y las cantidades se mueven con botones en vez de teclear.
+ * de la última producción y las cantidades se mueven con botones en vez de teclear.
  */
 import type { SummaryLog } from './order-summary.js';
 
@@ -23,14 +23,16 @@ export function roundUpToFive(date: Date): Date {
 }
 
 /**
- * Hora de inicio sugerida: el final del último bloque de hoy (producción o
- * parada con duración), siempre que no sea posterior a «ahora» más el redondeo. Sin bloques de
- * hoy no hay sugerencia y el operario la escribe.
+ * Hora de inicio sugerida: el final de la última producción de hoy, siempre que
+ * no sea posterior a «ahora» más el redondeo. Las paradas no cuentan: si se
+ * partiera de la última, se perdería lo producido antes de parar (su tiempo ya se
+ * descuenta al registrar). Sin producción hoy no hay sugerencia y el operario la escribe.
  */
 export function suggestBlockStart(logs: SummaryLog[], now: Date = new Date()): string | null {
   const today = now.toDateString();
   let best: Date | null = null;
   for (const log of logs) {
+    if (log.type !== 'produccion') continue;
     const end = new Date(log.end_time);
     if (Number.isNaN(end.getTime()) || end.toDateString() !== today || end.getTime() > now.getTime() + ROUND_MINUTES * 60000) continue;
     if (!best || end > best) best = end;

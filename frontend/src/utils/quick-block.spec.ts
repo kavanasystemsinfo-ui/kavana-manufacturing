@@ -2,9 +2,9 @@ import { describe, expect, it } from 'vitest';
 import { formatPercent, formatThousands, roundUpToFive, stepQuantity, suggestBlockStart, toHHMM } from './quick-block.js';
 import type { SummaryLog } from './order-summary.js';
 
-const log = (end: string): SummaryLog => ({
+const log = (end: string, type: SummaryLog['type'] = 'produccion'): SummaryLog => ({
   id: end,
-  type: 'produccion',
+  type,
   downtime_reason: null,
   start_time: '2026-11-02T06:00:00',
   end_time: end,
@@ -12,6 +12,11 @@ const log = (end: string): SummaryLog => ({
 
 describe('suggestBlockStart', () => {
   const now = new Date('2026-11-02T12:30:00');
+
+  it('una parada posterior no mueve la sugerencia: se perdería lo producido antes de parar', () => {
+    expect(suggestBlockStart([log('2026-11-02T10:00:00'), log('2026-11-02T10:40:35', 'parada')], now)).toBe('10:00');
+    expect(suggestBlockStart([log('2026-11-02T10:40:35', 'parada')], now)).toBeNull();
+  });
 
   it('propone el final del último bloque de hoy', () => {
     const s = suggestBlockStart([log('2026-11-02T09:00:00'), log('2026-11-02T11:15:00')], now);

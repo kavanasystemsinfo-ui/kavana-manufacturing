@@ -57,14 +57,15 @@ export function ClassicOperatorPanel() {
     editingCustomFields, setEditingCustomFields,
     isSavingCustomFields,
     handleRegisterBlock, handleSaveCustomFields,
-    schemaFields, customFields, filteredOrders,
+    schemaFields, customFields, filteredOrders, stopMinutesInForm,
   } = useOperatorPanel();
   const [isIncidenciaModalOpen, setIsIncidenciaModalOpen] = useState(false);
 
   const selectedOrder = useHmiStore((s) => s.selectedOrder);
+  const openStop = useHmiStore((s) => s.openStop);
   const { logs: orderLogs } = useOrderLogs(orderId ?? null, workstationId ?? null);
   const quality = useStationQuality(orderId ?? null, workstationId ?? null);
-  const summary = summarizeOrder(activeOrder ?? selectedOrder ?? { quantity: 0 }, orderLogs);
+  const summary = summarizeOrder(activeOrder ?? selectedOrder ?? { quantity: 0 }, orderLogs, new Date(), openStop);
 
   const emptyState = ordersEmptyState(orderSearch, assignedWorkstationName);
   const {
@@ -76,7 +77,7 @@ export function ClassicOperatorPanel() {
     handleResume,
     labelOf,
     dateLabel,
-  } = useOperatorActions(availableOrders);
+  } = useOperatorActions(availableOrders, setErrorMsg);
 
   const handleOpenIncidenciaModal = () => setIsIncidenciaModalOpen(true);
   const handleCloseIncidenciaModal = () => setIsIncidenciaModalOpen(false);
@@ -261,6 +262,7 @@ export function ClassicOperatorPanel() {
           defectQuantity={defectQuantity}
           observations={observations}
           suggestedStart={suggestBlockStart(orderLogs)}
+          stopMinutes={stopMinutesInForm}
           workstationId={workstationId ?? null}
           busy={isMutating || isSyncing}
           onStartTime={setStartTime}

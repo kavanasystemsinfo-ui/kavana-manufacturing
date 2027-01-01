@@ -3,6 +3,7 @@ import { useHmiStore, triggerSyncEngine } from '../store/hmi-store.js';
 import { mapCustomFieldsToUI } from '../utils/customFieldsMapper.js';
 import { toHHMM } from '../utils/quick-block.js';
 import { tramoDelParte } from '../utils/tramo-parte.js';
+import { minutosDescontados } from '../utils/paradas.js';
 import { buildPayload } from '../utils/custom-field-values.js';
 import {
   useStartTime,
@@ -35,7 +36,6 @@ export interface OperatorPanelState {
   workstationId: any;
   operatorId: any;
   activeOrder: any;
-  registerWorkBlock: (...args: any) => any;
   // ... (keep all other store properties)
   loadCapabilities: () => Promise<void>;
   loadOperatorContext: () => Promise<void>;
@@ -85,6 +85,8 @@ export interface OperatorPanelState {
   customFields: any[];
   filteredOrders: any[];
   activeOrderCustomFields: any;
+  /** Minutos de parada que se quitarán del tramo escrito en el formulario. */
+  stopMinutesInForm: number;
 }
 
 /**
@@ -140,6 +142,21 @@ export function useOperatorPanel(): OperatorPanelState {
     void triggerSyncEngine();
   }, []);
 
+  // La parada en curso y los partes propios: al entrar, al cambiar la cola y al acabar un envío.
+  useEffect(() => {
+    if (!hmi.isSyncing) void hmi.loadOwnBlocks();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [hmi.isOnline, hmi.isSyncing, hmi.pendingCount]);
+
+  // En parada, los minutos de la pantalla avanzan solos.
+  const [, refrescar] = useState(0);
+  const enParada = hmi.openStop !== null;
+  useEffect(() => {
+    if (!enParada) return;
+    const id = setInterval(() => refrescar((n) => n + 1), 30000);
+    return () => clearInterval(id);
+  }, [enParada]);
+
   useEffect(() => {
     if (hmi.orderId) void hmi.loadOrder(hmi.orderId);
   }, [hmi.orderId]);
@@ -160,8 +177,14 @@ export function useOperatorPanel(): OperatorPanelState {
     const tramo = tramoDelParte(startTime, endTime);
     if (!tramo) { setErrorMsg('La hora de fin todavía no ha llegado. Revisa las horas.'); return; }
     if (!producedQuantity || Number(producedQuantity) < 0) { setErrorMsg('Indica cuántas piezas buenas has hecho en este bloque.'); return; }
-    await hmi.registerWorkBlock('produccion', tramo.inicio.toISOString(), tramo.fin.toISOString(), null, Number(producedQuantity), Number(defectQuantity), observations.trim() || null);
-    
+    let problema: string | null;
+    try {
+      problema = await hmi.registerProduction({ ...tramo, buenas: Number(producedQuantity), defectos: Number(defectQuantity), observaciones: observations.trim() || null });
+    } catch {
+      problema = 'No se ha podido guardar el parte en este dispositivo. Vuelve a intentarlo.';
+    }
+    if (problema) { setErrorMsg(problema); return; }
+
     // Guardar último bloque para "Repetir"
     setLastBlock({
       startTime,
@@ -201,6 +224,8 @@ export function useOperatorPanel(): OperatorPanelState {
     return !q || o.model_name?.toLowerCase().includes(q) || o.workstation_name?.toLowerCase().includes(q) || o.code?.toLowerCase().includes(q) || o.id.toLowerCase().includes(q);
   });
 
+  const stopMinutesInForm = minutosDescontados(startTime, endTimeInput || toHHMM(new Date()), hmi.ownBlocks, hmi.openStop);
+
   return {
     currentStatus: hmi.currentStatus,
     isOnline: hmi.isOnline,
@@ -213,7 +238,6 @@ export function useOperatorPanel(): OperatorPanelState {
     workstationId: hmi.workstationId,
     operatorId: hmi.operatorId,
     activeOrder: hmi.activeOrder,
-    registerWorkBlock: hmi.registerWorkBlock,
     loadCapabilities: hmi.loadCapabilities,
     loadOperatorContext: hmi.loadOperatorContext,
     loadAvailableOrders: hmi.loadAvailableOrders,
@@ -238,7 +262,7 @@ export function useOperatorPanel(): OperatorPanelState {
     editingCustomFields, setEditingCustomFields,
     isSavingCustomFields,
     handleRegisterBlock, handleSaveCustomFields,
-    schemaFields, customFields, filteredOrders, activeOrderCustomFields,
+    schemaFields, customFields, filteredOrders, activeOrderCustomFields, stopMinutesInForm,
     // New
     lastBlock,
     repeatLastBlock,
