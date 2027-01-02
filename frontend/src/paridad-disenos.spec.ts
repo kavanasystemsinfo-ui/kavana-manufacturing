@@ -27,6 +27,7 @@ const COMPARTIDO: Array<[string, string]> = [
   ['<QuickBlockForm', 'registro rápido de bloques'],
   ['<ShiftClose', 'cierre de turno'],
   ['<PauseModal', 'pausa con motivo de un toque'],
+  ['<AvisoParte', 'aviso de un parte raro antes de registrarlo'],
   ['<IncidenciaModal', 'aviso de incidencia'],
   ['<FailedEventsModal', 'registros con error'],
   ['<HelpModal', 'ayuda'],
@@ -53,4 +54,19 @@ describe('paridad entre los diseños del panel de operario', () => {
       expect(source).not.toMatch(/startStop|endStop|registerProduction/);
     }
   });
+});
+
+/** Lo mismo en el panel del supervisor: el Moderno tenía el botón «Actividad» y no pintaba nada (T-231). */
+const SUPERVISOR = {
+  Clásico: fs.readFileSync(path.join(__dirname, 'ClassicSupervisorPanel.tsx'), 'utf8'),
+  Moderno: fs.readFileSync(path.join(__dirname, 'SupervisorPanel.tsx'), 'utf8'),
+};
+
+describe('paridad entre los diseños del panel del supervisor', () => {
+  for (const [diseno, source] of Object.entries(SUPERVISOR)) {
+    it(`${diseno} enseña la actividad de la orden, desde el tablero y desde la lista`, () => {
+      expect(source).toContain('<OrderActivity panel={panel}');
+      expect(source.match(/onActivity=\{handleToggleExpand\}/g)).toHaveLength(2);
+    });
+  }
 });

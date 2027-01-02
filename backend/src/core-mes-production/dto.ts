@@ -51,6 +51,25 @@ export const syncWorkBlockSchema = z.object({
   path: ['end_time'],
 });
 
+const motivoDelCambio = z.string().trim().min(1, 'Indica el motivo.').max(300, 'El motivo es demasiado largo.');
+/** La versión del parte que se estaba viendo: si ya no es la suya, otra persona lo ha cambiado. */
+const versionVista = z.number().int().positive();
+
+/** Solo viaja lo que cambia. El resto de reglas dependen del parte y de la orden, y están en el servicio. */
+export const correctWorkBlockSchema = z.object({
+  version: versionVista,
+  reason: motivoDelCambio,
+  start_time: z.string().datetime({ offset: true }).optional(),
+  end_time: z.string().datetime({ offset: true }).optional(),
+  produced_quantity: z.number().nonnegative().optional(),
+  defect_quantity: z.number().nonnegative().optional(),
+});
+
+export const voidWorkBlockSchema = z.object({
+  version: versionVista,
+  reason: motivoDelCambio,
+});
+
 export const updateCustomFieldsSchema = z.object({
   custom_fields: z.record(z.unknown()),
 });
@@ -80,6 +99,8 @@ export const listMyTimeLogsQuerySchema = z
 export type CreateProductionOrderDto = z.infer<typeof createProductionOrderSchema>;
 export type TransitionProductionOrderDto = z.infer<typeof transitionProductionOrderSchema>;
 export type SyncWorkBlockDto = z.infer<typeof syncWorkBlockSchema>;
+export type CorrectWorkBlockDto = z.infer<typeof correctWorkBlockSchema>;
+export type VoidWorkBlockDto = z.infer<typeof voidWorkBlockSchema>;
 export type UpdateCustomFieldsDto = z.infer<typeof updateCustomFieldsSchema>;
 export type ListMyTimeLogsDto = z.infer<typeof listMyTimeLogsQuerySchema>;
 

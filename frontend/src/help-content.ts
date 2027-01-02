@@ -11,8 +11,8 @@ export const SUPERVISOR_HELP = {
 • Modelo y puesto asignado
 • Barra de progreso (piezas buenas / objetivo en %)
 • Estado (Pendiente, En Progreso, Completada, Cancelada)
-• Botones: Registrar, Completar, Actividad, Eliminar
-Haz clic en "Actividad" para expandir la línea de tiempo de bloques de trabajo de la orden.`,
+• Botones: Iniciar o Completar, Actividad, Eliminar
+Pulsa "Actividad" para ver los partes de la orden, en el tablero o en la lista.`,
     },
     {
       title: 'Crear una orden',
@@ -37,13 +37,22 @@ Importante: Estos campos son solo lectura para el operario. Los rellenas tú.`,
 El tablero se refresca automáticamente cada 10 segundos.`,
     },
     {
-      title: 'Línea de actividad (Activity Feed)',
-      content: `Al expandir una orden verás los bloques de trabajo:
-• Tipo (producción, parada, calidad)
-• Duración formateada
+      title: 'Actividad de una orden',
+      content: `Al pulsar "Actividad" verás sus partes:
+• Tipo (producción o parada)
+• Día, horas y duración
 • Operario que lo realizó
 • Piezas buenas y defectuosas
-• Razón de la parada, si aplica`,
+• Razón de la parada, si aplica
+• Si alguien lo ha corregido o anulado: quién, cuándo, por qué y qué ponía antes`,
+    },
+    {
+      title: 'Corregir o anular un parte',
+      content: `Si un operario se equivoca al teclear, arréglalo desde "Actividad":
+• Corregir — Cambia las cantidades o las horas. En una parada, solo las horas
+• Anular — El parte deja de contar, pero se sigue viendo como anulado
+Las dos piden un motivo y te enseñan cómo queda la orden antes de guardar. Si la orden se había completado por esa cantidad, vuelve a estar en curso y el operario la ve otra vez en su cola.
+En la demo solo se pueden cambiar los partes que registras tú, no los de la planta simulada.`,
     },
     {
       title: 'Refresco automático',
@@ -87,6 +96,10 @@ Las piezas buenas y los defectos se suben automáticamente.`,
     {
       title: 'Registro de producción',
       content: 'A medida que trabajas, el sistema acumula tiempo de producción y conteo de piezas. Si pierdes conexión, los datos quedan guardados localmente y se sincronizan cuando vuelve la red. Mientras tanto se ven como «por enviar» y todavía no suman en el avance de la orden.',
+    },
+    {
+      title: 'Si te equivocas en un parte',
+      content: 'Si lo que escribes es raro (muchas más piezas de las que faltan, un ritmo imposible o demasiadas horas), te avisamos antes de guardar: pulsa «Revisar» para cambiarlo o «Es correcto, registrar» si está bien. Si ya lo has registrado, pide a tu supervisor que lo corrija o lo anule.',
     },
     {
       title: 'Control de calidad',

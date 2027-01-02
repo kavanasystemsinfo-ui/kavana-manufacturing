@@ -101,7 +101,7 @@ const RESUMENES: Readonly<Record<string, string>> = {
   'orders.listAvailableOrders': 'Órdenes disponibles para el operario autenticado',
   'orders.getWorkstationsStatus': 'Estado por puesto con su último bloque',
   'orders.getOrder': 'Devuelve una orden por id',
-  'orders.getOrderActivity': 'Actividad de una orden',
+  'orders.getOrderActivity': 'Partes de una orden, con sus correcciones y los anulados',
   'orders.updateOrder': 'Modifica una orden',
   'orders.deleteOrder': 'Elimina una orden',
   // production (core-mes)
@@ -111,6 +111,8 @@ const RESUMENES: Readonly<Record<string, string>> = {
   'core-mes-production.getOrder': 'Devuelve una orden por id',
   'core-mes-production.transitionOrder': 'Transiciona el estado de una orden',
   'core-mes-production.syncWorkBlock': 'Sincroniza un bloque de trabajo (offline-first)',
+  'core-mes-production.correctWorkBlock': 'Corrige las cantidades o las horas de un parte y lo anota en su historial',
+  'core-mes-production.voidWorkBlock': 'Anula un parte: deja de contar y su copia se queda en el historial',
   'core-mes-production.listMyTimeLogs': 'Bloques del operario en un rango (tope 31 días)',
   'core-mes-production.listOrderLogs': 'Registros de una orden',
   'core-mes-production.listCalculators': 'Calculadoras de embalaje de un puesto',

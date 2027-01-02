@@ -3,6 +3,7 @@ import { randomUUID } from 'node:crypto';
 import { postgresPool } from '../db/postgres.provider.js';
 import { tenantQuery } from '../db/tenant-query.js';
 import { getTenantContext } from '../auth/tenant-context.storage.js';
+import { enDemoBlindada, parteBloqueadoEnDemo } from '../auth/demo-readonly.middleware.js';
 import type { CreateOrderDto, UpdateOrderDto, ListOrdersQuery } from './dto.js';
 import { deriveWorkstationState } from '../workstations/workstation-state.js';
 import { validateOrderTransition, type OrderStatus } from './order-state-machine.js';
@@ -19,6 +20,13 @@ const ORDER_FIELDS = `o.id, o.code, o.model_id, o.workstation_id, o.quantity, o.
 const ORDER_FROM = `orders o
   LEFT JOIN manufacturing_models mm ON mm.tenant_id = o.tenant_id AND mm.id = o.model_id
   LEFT JOIN workstations w ON w.tenant_id = o.tenant_id AND w.id = o.workstation_id`;
+
+/** Del parte entero que guarda el historial, lo que se puede corregir. */
+function valoresDelParte(copia: Record<string, unknown> | null) {
+  if (!copia) return null;
+  const { start_time, end_time, produced_quantity, defect_quantity } = copia;
+  return { start_time, end_time, produced_quantity, defect_quantity };
+}
 
 @Injectable()
 export class OrdersService {
@@ -165,19 +173,60 @@ export class OrdersService {
     return (result.rowCount ?? 0) > 0;
   }
 
+  /**
+   * Partes de la orden con su historial. Los anulados ya no están en la tabla de partes:
+   * se leen de su copia y salen con `voided`, sin contar en nada.
+   */
   async getActivity(orderId: string) {
-    const result = await tenantQuery(
+    const context = getTenantContext();
+    const cambios = await tenantQuery(
       postgresPool,
-      `SELECT pwb.id, pwb.type, pwb.start_time, pwb.end_time,
-              pwb.produced_quantity, pwb.defect_quantity, pwb.downtime_reason,
-              COALESCE(u.first_name || ' ' || u.last_name, u.username) as operator_name
-       FROM production_work_blocks pwb
-       LEFT JOIN users u ON u.tenant_id = pwb.tenant_id AND u.id = pwb.operator_id
-       WHERE pwb.tenant_id = get_current_tenant() AND pwb.order_id = $1
-       ORDER BY pwb.start_time ASC`,
-      [orderId],
+      `SELECT id, work_block_id, action, reason, author_name, created_at, old_values, new_values
+       FROM work_block_changes
+       WHERE tenant_id = get_current_tenant() AND order_id = $1
+         AND ($2 = false OR created_at > NOW() - INTERVAL '1 day')
+       ORDER BY created_at ASC`,
+      // En la demo, lo que hace un visitante se borra solo al día: su historial deja de verse igual.
+      [orderId, enDemoBlindada(context)],
     );
-    return result.rows;
+    const anulados = cambios.rows.filter((c) => c.action === 'anulado').map((c) => c.old_values);
+    const partes = await tenantQuery(
+      postgresPool,
+      `SELECT p.id, p.type, p.start_time, p.end_time, p.produced_quantity, p.defect_quantity, p.downtime_reason,
+              p.version, p.voided, COALESCE(w.counts_output, true) as counts_output, u.username,
+              COALESCE(u.first_name || ' ' || u.last_name, u.username) as operator_name
+       FROM (
+         SELECT id, type, start_time, end_time, produced_quantity, defect_quantity, downtime_reason,
+                version, workstation_id, operator_id, false as voided
+         FROM production_work_blocks
+         WHERE tenant_id = get_current_tenant() AND order_id = $1
+         UNION ALL
+         SELECT id, type, start_time, end_time, produced_quantity, defect_quantity, downtime_reason,
+                version, workstation_id, operator_id, true
+         FROM jsonb_to_recordset($2::jsonb) AS a(id uuid, type text, start_time timestamptz, end_time timestamptz,
+              produced_quantity numeric, defect_quantity numeric, downtime_reason text, version int,
+              workstation_id uuid, operator_id uuid)
+       ) p
+       LEFT JOIN users u ON u.tenant_id = get_current_tenant() AND u.id = p.operator_id
+       LEFT JOIN workstations w ON w.tenant_id = get_current_tenant() AND w.id = p.workstation_id
+       ORDER BY p.start_time ASC`,
+      [orderId, JSON.stringify(anulados)],
+    );
+    return partes.rows.map(({ username, ...parte }) => ({
+      ...parte,
+      editable: !parte.voided && context.role !== 'operario' && !parteBloqueadoEnDemo(context, username),
+      changes: cambios.rows
+        .filter((c) => c.work_block_id === parte.id)
+        .map((c) => ({
+          id: c.id,
+          action: c.action,
+          reason: c.reason,
+          author_name: c.author_name,
+          created_at: c.created_at,
+          before: valoresDelParte(c.old_values),
+          after: valoresDelParte(c.new_values),
+        })),
+    }));
   }
 
   async getWorkstationStatus() {

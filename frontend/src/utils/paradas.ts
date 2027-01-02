@@ -154,8 +154,17 @@ export function paradaHastaAhora(parada: OpenStop, ahora: Date = new Date()): My
   };
 }
 
-/** Partes propios que aún no salen en lo que ha traído el servidor: no pueden faltar en pantalla mientras se envían. */
-export function partesSinLlegar(propios: MyTimeLog[], delServidor: MyTimeLog[]): MyTimeLog[] {
+/** Un parte propio; `enviado` es cuándo lo entregó esta tablet. Los que trajo el servidor no lo llevan. */
+export type ParteGuardado = MyTimeLog & { enviado?: number };
+
+/**
+ * Partes propios que aún no salen en lo que ha traído el servidor: no pueden faltar en
+ * pantalla mientras se envían. `pedido` es cuándo se le preguntó; si ya ha contestado y
+ * no trae un parte que tenía de antes, es que un supervisor lo ha anulado, no que falte
+ * por llegar. Sin respuesta (null, sin red) vale todo lo que guarda la tablet.
+ */
+export function partesSinLlegar(propios: ParteGuardado[], delServidor: MyTimeLog[], pedido: number | null, cola: Array<{ id: string }>): MyTimeLog[] {
   const llegados = new Set(delServidor.map((l) => l.id));
-  return propios.filter((p) => !llegados.has(p.id));
+  const enCola = new Set(cola.map((b) => b.id));
+  return propios.filter((p) => !llegados.has(p.id) && (pedido === null || enCola.has(p.id) || (p.enviado ?? 0) >= pedido));
 }

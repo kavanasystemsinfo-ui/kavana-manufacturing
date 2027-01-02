@@ -1,18 +1,50 @@
-import { BadRequestException, Injectable, InternalServerErrorException, Inject } from '@nestjs/common';
+import { BadRequestException, ConflictException, ForbiddenException, HttpException, Injectable, InternalServerErrorException, Inject, NotFoundException } from '@nestjs/common';
 import type { PoolClient } from 'pg';
 import { createHash } from 'node:crypto';
 import { z } from 'zod';
 import { getTenantContext } from '../auth/tenant-context.storage.js';
+import { PARTE_DE_DEMO_MSG, parteBloqueadoEnDemo } from '../auth/demo-readonly.middleware.js';
 import { postgresPool } from '../db/postgres.provider.js';
 import { withTenantTransaction } from '../db/withTenantTransaction.js';
 import { tenantQuery } from '../db/tenant-query.js';
-import type { CreateProductionOrderDto, SyncWorkBlockDto, TransitionProductionOrderDto, UpdateCustomFieldsDto, ListMyTimeLogsDto, ListCalculatorsDto, CreateCalculatorDto } from './dto.js';
+import type { CreateProductionOrderDto, SyncWorkBlockDto, TransitionProductionOrderDto, UpdateCustomFieldsDto, ListMyTimeLogsDto, ListCalculatorsDto, CreateCalculatorDto, CorrectWorkBlockDto, VoidWorkBlockDto } from './dto.js';
 import { TenantCapabilitiesService } from '../tenant-capabilities/tenant-capabilities.service.js';
 import { buildCustomFieldsZodSchema, type CustomFieldDefinition } from '../common/custom-fields.js';
-import { validateOrderTransition, type OrderStatus } from '../orders/order-state-machine.js';
+import { estadoTrasCorregir, validateOrderTransition, type OrderStatus } from '../orders/order-state-machine.js';
 
 /** Margen para relojes de tablet adelantados al rechazar partes con fin en el futuro. */
 const MARGEN_RELOJ_MS = 10 * 60 * 1000;
+
+const SOLAPE_MSG = 'El bloque de tiempo se solapa con otro registro existente para este operario.';
+
+const COLUMNAS_ORDEN = `id, code, quantity, produced_quantity, defect_quantity, status, workstation_id, custom_fields, created_at, updated_at`;
+
+/** Un parte tal y como está en la base, con lo que hace falta para cambiarlo. */
+interface ParteGuardado {
+  id: string;
+  order_id: string;
+  workstation_id: string;
+  operator_id: string;
+  type: SyncWorkBlockDto['type'];
+  start_time: Date;
+  end_time: Date;
+  produced_quantity: string | null;
+  defect_quantity: string | null;
+  version: number;
+  operator_username: string;
+  /** La fila entera, para el historial. */
+  copia: Record<string, unknown>;
+}
+
+interface OrdenBloqueada {
+  id: string;
+  code: string | null;
+  status: string;
+  quantity: string | number;
+  quantity_unit: string;
+  produced_quantity: string | number;
+  defect_quantity: string | number;
+}
 
 @Injectable()
 export class CoreMesProductionService {
@@ -161,7 +193,15 @@ WHERE tenant_id = $1::bigint AND id = $2::uuid
         [tenantId, fingerprint],
       );
 
-      if (alreadySynced.rows.length > 0) {
+      // Un parte corregido ya no tiene la huella con la que salió de la tablet, y uno
+      // anulado ya no está: por su identificador se sabe que llegó y que después lo
+      // cambió un supervisor. Sin esto, el reenvío lo volvería a crear.
+      const cambiado = await client.query(
+        `SELECT 1 FROM work_block_changes WHERE tenant_id = $1::bigint AND work_block_id = $2::uuid LIMIT 1`,
+        [tenantId, dto.id],
+      );
+
+      if (alreadySynced.rows.length > 0 || cambiado.rows.length > 0) {
         const existingOrder = await client.query(
           `SELECT id, code, quantity, produced_quantity, defect_quantity, status, workstation_id, custom_fields, created_at, updated_at
              FROM orders WHERE tenant_id = $1::bigint AND id = $2::uuid`,
@@ -174,17 +214,7 @@ WHERE tenant_id = $1::bigint AND id = $2::uuid
         throw new BadRequestException('Esta orden está anulada: no admite partes.');
       }
 
-      const overlapCheck = await client.query(
-        `SELECT 1 FROM production_work_blocks
-         WHERE operator_id = $1::uuid AND tenant_id = $2::bigint AND id != $3::uuid
-           AND (start_time, end_time) OVERLAPS ($4::timestamptz, $5::timestamptz)
-         LIMIT 1`,
-        [effectiveDto.operator_id, String(tenantId), dto.id, dto.start_time, dto.end_time]
-      );
-
-      if (overlapCheck.rows.length > 0) {
-        throw new BadRequestException('El bloque de tiempo se solapa con otro registro existente para este operario.');
-      }
+      await this.comprobarSolape(client, tenantId, effectiveDto.operator_id, dto.id, dto.start_time, dto.end_time);
 
       const isNewBlock = await this.insertWorkBlock(client, effectiveDto, tenantId);
 
@@ -269,6 +299,171 @@ WHERE tenant_id = $1::bigint AND id = $2::uuid
       const message = error instanceof Error ? error.message : String(error);
       throw new BadRequestException(`Sync operation failed: ${message}`);
     });
+  }
+
+  /**
+   * Corrige un parte mal tecleado. La orden se mueve por la diferencia, y queda en el
+   * historial quién lo ha hecho, por qué y cómo estaba antes.
+   */
+  async correctWorkBlock(blockId: string, dto: CorrectWorkBlockDto) {
+    return this.cambiarParte(blockId, dto.version, async (client, tenantId, parte, order) => {
+      const buenasAntes = Number(parte.produced_quantity ?? 0);
+      const defectosAntes = Number(parte.defect_quantity ?? 0);
+      if (parte.type === 'parada' && (dto.produced_quantity !== undefined || dto.defect_quantity !== undefined)) {
+        throw new BadRequestException('En una parada solo se pueden corregir las horas.');
+      }
+      const buenas = dto.produced_quantity ?? buenasAntes;
+      const defectos = dto.defect_quantity ?? defectosAntes;
+      const inicio = dto.start_time ? new Date(dto.start_time) : parte.start_time;
+      const fin = dto.end_time ? new Date(dto.end_time) : parte.end_time;
+
+      const cambiaHoras = inicio.getTime() !== parte.start_time.getTime() || fin.getTime() !== parte.end_time.getTime();
+      if (!cambiaHoras && buenas === buenasAntes && defectos === defectosAntes) {
+        throw new BadRequestException('No has cambiado nada en este parte.');
+      }
+      if (fin <= inicio) throw new BadRequestException('La hora de fin tiene que ser posterior a la de inicio.');
+      if (fin.getTime() > Date.now() + MARGEN_RELOJ_MS) {
+        throw new BadRequestException('La hora de fin del parte todavía no ha llegado. Revisa las horas.');
+      }
+      if (order.quantity_unit !== 'm') {
+        for (const cantidad of [buenas, defectos]) {
+          if (!Number.isInteger(cantidad)) {
+            throw new BadRequestException(`En esta orden se cuentan piezas enteras: ${String(cantidad).replace('.', ',')} no es válido.`);
+          }
+        }
+      }
+      const [desde, hasta] = [inicio.toISOString(), fin.toISOString()];
+      if (cambiaHoras) await this.comprobarSolape(client, tenantId, parte.operator_id, parte.id, desde, hasta);
+
+      // La huella sigue al contenido: con la antigua, apuntar después de verdad lo que
+      // este parte decía por error se tomaría por un reenvío y se perdería.
+      const huella = this.computeFingerprint(
+        { ...parte, start_time: desde, end_time: hasta, produced_quantity: buenas, defect_quantity: defectos },
+        tenantId,
+      );
+      // Las horas que no se tocan se quedan como están, con sus segundos.
+      const { rows } = await client.query(
+        `UPDATE production_work_blocks b
+            SET start_time = COALESCE($3::timestamptz, start_time), end_time = COALESCE($4::timestamptz, end_time),
+                produced_quantity = $5, defect_quantity = $6, version = version + 1, event_fingerprint = $7
+          WHERE tenant_id = $1::bigint AND id = $2::uuid
+          RETURNING to_jsonb(b) AS copia`,
+        [tenantId, parte.id, dto.start_time ?? null, dto.end_time ?? null, buenas, defectos, huella],
+      );
+      await this.anotarCambio(client, tenantId, parte, order, 'corregido', rows[0].copia, dto.reason);
+      return { buenas: buenas - buenasAntes, defectos: defectos - defectosAntes };
+    });
+  }
+
+  /**
+   * Anula un parte: sale de la tabla de partes, así que deja de contar en todas partes
+   * a la vez, y su copia completa se queda en el historial.
+   */
+  async voidWorkBlock(blockId: string, dto: VoidWorkBlockDto) {
+    return this.cambiarParte(blockId, dto.version, async (client, tenantId, parte, order) => {
+      await this.anotarCambio(client, tenantId, parte, order, 'anulado', null, dto.reason);
+      await client.query(`DELETE FROM production_work_blocks WHERE tenant_id = $1::bigint AND id = $2::uuid`, [tenantId, parte.id]);
+      return { buenas: -Number(parte.produced_quantity ?? 0), defectos: -Number(parte.defect_quantity ?? 0) };
+    });
+  }
+
+  /**
+   * Lo común a corregir y anular, todo en una transacción: primero se bloquea la orden,
+   * como al registrar, y después el parte. `cambiar` toca el parte y devuelve cuánto
+   * varía; aquí se lleva esa diferencia a la orden.
+   */
+  private async cambiarParte(
+    blockId: string,
+    version: number,
+    cambiar: (client: PoolClient, tenantId: string, parte: ParteGuardado, order: OrdenBloqueada) => Promise<{ buenas: number; defectos: number }>,
+  ) {
+    const context = getTenantContext();
+    const tenantId = String(context.tenantId);
+
+    return withTenantTransaction(async (client) => {
+      const previo = await client.query(
+        `SELECT order_id FROM production_work_blocks WHERE tenant_id = $1::bigint AND id = $2::uuid`,
+        [tenantId, blockId],
+      );
+      const order: OrdenBloqueada | null = previo.rows[0] ? await this.lockOrder(client, previo.rows[0].order_id) : null;
+      // Se lee otra vez con la orden ya bloqueada: otra persona ha podido cambiarlo mientras se esperaba.
+      const { rows } = await client.query(
+        `SELECT b.id, b.order_id, b.workstation_id, b.operator_id, b.type, b.start_time, b.end_time,
+                b.produced_quantity, b.defect_quantity, b.version, u.username AS operator_username, to_jsonb(b) AS copia
+           FROM production_work_blocks b
+           JOIN users u ON u.tenant_id = b.tenant_id AND u.id = b.operator_id
+          WHERE b.tenant_id = $1::bigint AND b.id = $2::uuid
+            FOR UPDATE OF b`,
+        [tenantId, blockId],
+      );
+      const parte: ParteGuardado | undefined = rows[0];
+      if (!parte || !order) {
+        const anulado = await client.query(
+          `SELECT 1 FROM work_block_changes WHERE tenant_id = $1::bigint AND work_block_id = $2::uuid AND action = 'anulado' LIMIT 1`,
+          [tenantId, blockId],
+        );
+        if (anulado.rows.length > 0) throw new ConflictException('Este parte ya lo ha anulado otra persona.');
+        throw new NotFoundException('Este parte no existe o no es de tu planta.');
+      }
+      if (parteBloqueadoEnDemo(context, parte.operator_username)) throw new ForbiddenException(PARTE_DE_DEMO_MSG);
+      if (parte.version !== version) {
+        throw new ConflictException('Otra persona ha cambiado este parte mientras lo mirabas. Revisa cómo ha quedado antes de volver a intentarlo.');
+      }
+
+      const diferencia = await cambiar(client, tenantId, parte, order);
+
+      // Lo de un puesto intermedio nunca sumó en la orden, así que tampoco se resta.
+      const cuenta = await this.cuentaProduccion(client, tenantId, parte.workstation_id);
+      const antes = Number(order.produced_quantity);
+      const despues = cuenta ? Math.max(0, antes + diferencia.buenas) : antes;
+      const defectos = Math.max(0, Number(order.defect_quantity) + (cuenta ? diferencia.defectos : 0));
+      const actualizada = await client.query(
+        `UPDATE orders SET status = $3, produced_quantity = $4, defect_quantity = $5, updated_at = NOW()
+          WHERE tenant_id = $1::bigint AND id = $2::uuid
+          RETURNING ${COLUMNAS_ORDEN}`,
+        [tenantId, order.id, estadoTrasCorregir(order.status as OrderStatus, Number(order.quantity), antes, despues), despues, defectos],
+      );
+      return { work_block_id: parte.id, order: actualizada.rows[0] };
+    }).catch((error) => {
+      if (error instanceof HttpException) throw error;
+      const code = String((error as { code?: unknown } | null)?.code ?? '');
+      // Dos registros a la vez: la base rechaza el solape aunque la comprobación previa no lo viera.
+      if (code === '23P01') throw new BadRequestException(SOLAPE_MSG);
+      if (/^2[23]/.test(code)) throw new BadRequestException('No se ha podido guardar el cambio. Revisa las cantidades y las horas.');
+      throw error;
+    });
+  }
+
+  private async anotarCambio(
+    client: PoolClient,
+    tenantId: string,
+    parte: ParteGuardado,
+    order: OrdenBloqueada,
+    action: 'corregido' | 'anulado',
+    nuevo: Record<string, unknown> | null,
+    reason: string,
+  ): Promise<void> {
+    const { userId } = getTenantContext();
+    await client.query(
+      `INSERT INTO work_block_changes
+         (tenant_id, work_block_id, order_id, order_code, action, old_values, new_values, reason, author_id, author_name)
+       SELECT $1::bigint, $2::uuid, $3::uuid, $4, $5, $6::jsonb, $7::jsonb, $8, $9::text,
+              COALESCE((SELECT COALESCE(NULLIF(btrim(concat_ws(' ', first_name, last_name)), ''), username)
+                          FROM users WHERE tenant_id = $1::bigint AND id::text = $9::text), 'Usuario sin nombre')`,
+      [tenantId, parte.id, order.id, order.code, action, JSON.stringify(parte.copia), nuevo && JSON.stringify(nuevo), reason, userId],
+    );
+  }
+
+  /** Un operario no puede estar en dos partes a la vez. */
+  private async comprobarSolape(client: PoolClient, tenantId: string, operatorId: string, blockId: string, inicio: string, fin: string): Promise<void> {
+    const { rows } = await client.query(
+      `SELECT 1 FROM production_work_blocks
+       WHERE operator_id = $1::uuid AND tenant_id = $2::bigint AND id != $3::uuid
+         AND (start_time, end_time) OVERLAPS ($4::timestamptz, $5::timestamptz)
+       LIMIT 1`,
+      [operatorId, tenantId, blockId, inicio, fin],
+    );
+    if (rows.length > 0) throw new BadRequestException(SOLAPE_MSG);
   }
 
   /** Sin puesto en el parte, o con uno que no existe, se cuenta como siempre. */
@@ -370,7 +565,7 @@ WHERE tenant_id = $1::bigint AND id = $2::uuid
   private async lockOrder(client: PoolClient, orderId: string) {
     const context = getTenantContext();
     const result = await client.query(
-      `SELECT id, status, workstation_id, quantity, produced_quantity, defect_quantity
+      `SELECT id, code, status, workstation_id, quantity, quantity_unit, produced_quantity, defect_quantity
        FROM orders
        WHERE tenant_id = $1::bigint AND id = $2::uuid
        FOR UPDATE`,
@@ -415,7 +610,10 @@ WHERE tenant_id = $1::bigint AND id = $2::uuid
    * trata como ya sincronizado. Vive en un método porque lo usan el INSERT y la
    * comprobación previa de duplicados.
    */
-  private computeFingerprint(dto: SyncWorkBlockDto, tenantId: string): string {
+  private computeFingerprint(
+    dto: Pick<SyncWorkBlockDto, 'order_id' | 'operator_id' | 'type' | 'start_time' | 'end_time' | 'produced_quantity' | 'defect_quantity'>,
+    tenantId: string,
+  ): string {
     return createHash('sha256')
       .update([
         tenantId,

@@ -6,6 +6,7 @@ import { ORDER_STATUS_LABELS } from '../utils/order-filters.js';
 import {
   BUTTON_DANGER,
   BUTTON_PRIMARY,
+  BUTTON_SECONDARY,
   ORDER_STATUS_BADGE,
   ORDER_STATUS_ICON,
   themed,
@@ -30,6 +31,9 @@ interface KanbanBoardProps {
   loadOrders?: () => void;
   isClassic?: boolean;
   onDelete?: (orderId: string) => void;
+  onActivity?: (orderId: string) => void;
+  /** Orden cuya actividad está desplegada. */
+  expandedOrder?: string | null;
 }
 
 const COLUMNS_BASE = [
@@ -48,7 +52,7 @@ const COLUMNS_BASE = [
  * cómodo con ratón y con dedo, pero no puede ser la única forma de cambiar el
  * estado (teclado y lectores de pantalla incluidos).
  */
-export function KanbanBoard({ orders, changeOrderStatus, isClassic, onDelete }: KanbanBoardProps) {
+export function KanbanBoard({ orders, changeOrderStatus, isClassic, onDelete, onActivity, expandedOrder }: KanbanBoardProps) {
   // La columna de canceladas solo aparece si hay algo cancelado: un tablero fijo
   // de cuatro columnas deja media pantalla vacía todos los días.
   const hayCanceladas = orders.some((o) => o.status === 'cancelled');
@@ -95,7 +99,7 @@ export function KanbanBoard({ orders, changeOrderStatus, isClassic, onDelete }: 
               quantity={order.quantity}
               defects={order.defect_quantity}
             />
-            {(siguiente || onDelete) && (
+            {(siguiente || onDelete || onActivity) && (
               <div className="mt-3 flex flex-wrap items-center gap-2">
                 {siguiente && (
                   <button
@@ -104,6 +108,16 @@ export function KanbanBoard({ orders, changeOrderStatus, isClassic, onDelete }: 
                     className={themed(BUTTON_PRIMARY, isClassic)}
                   >
                     {siguiente.label}
+                  </button>
+                )}
+                {onActivity && (
+                  <button
+                    type="button"
+                    aria-expanded={expandedOrder === order.id}
+                    onClick={() => onActivity(order.id)}
+                    className={themed(BUTTON_SECONDARY, isClassic)}
+                  >
+                    Actividad
                   </button>
                 )}
                 {onDelete && (

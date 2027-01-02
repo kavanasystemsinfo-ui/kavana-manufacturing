@@ -14,6 +14,8 @@ describe('CoreMesProductionController', () => {
       getOrder: vi.fn(),
       transitionOrder: vi.fn(),
       syncWorkBlock: vi.fn(),
+      correctWorkBlock: vi.fn(),
+      voidWorkBlock: vi.fn(),
       listOrderLogs: vi.fn(),
       listMyTimeLogs: vi.fn(),
       updateCustomFields: vi.fn(),

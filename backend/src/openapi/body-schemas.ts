@@ -7,11 +7,13 @@ import { CreateManufacturingModelDtoSchema, UpdateManufacturingModelDtoSchema } 
 import { CreateOrderDtoSchema, UpdateOrderDtoSchema } from '../orders/dto.js';
 import { createToolingSchema, updateToolingSchema } from '../toolings/dto.js';
 import {
+  correctWorkBlockSchema,
   createCalculatorSchema,
   createProductionOrderSchema,
   transitionProductionOrderSchema,
   syncWorkBlockSchema,
   updateCustomFieldsSchema,
+  voidWorkBlockSchema,
 } from '../core-mes-production/dto.js';
 import { askAdvisorSchema } from '../ai-advisor/dto.js';
 import type { ZodSchema } from 'zod';
@@ -41,6 +43,8 @@ const ENTRIES: ReadonlyArray<readonly [string, ZodSchema]> = [
     ['POST /production/orders', createProductionOrderSchema],
     ['POST /production/orders/:id/transition', transitionProductionOrderSchema],
     ['POST /production/time-logs/sync', syncWorkBlockSchema],
+    ['PATCH /production/time-logs/:id', correctWorkBlockSchema],
+    ['POST /production/time-logs/:id/void', voidWorkBlockSchema],
     ['PATCH /production/orders/:id/custom-fields', updateCustomFieldsSchema],
     ['POST /production/calculators', createCalculatorSchema],
     ['POST /incidencias', createIncidenciaSchema],

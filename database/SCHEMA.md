@@ -106,6 +106,25 @@ Bloques de trabajo (producción o parada) registrados por operarios.
 
 ---
 
+### work_block_changes (Migración 049)
+Historial de correcciones y anulaciones de partes. Un parte anulado sale de `production_work_blocks` y su copia se queda aquí.
+
+| Columna | Tipo | Descripción |
+|---------|------|-------------|
+| `tenant_id`, `id` | `BIGINT`, `UUID` | PK compuesta; `tenant_id` es FK → tenants |
+| `work_block_id` | `UUID` | El parte |
+| `order_id`, `order_code` | `UUID`, `TEXT` | La orden, sin clave ajena: borrarla no borra el historial |
+| `action` | `TEXT` | `corregido` o `anulado` |
+| `old_values`, `new_values` | `JSONB` | El parte entero antes y después; `new_values` es NULL al anular |
+| `reason` | `TEXT` | Motivo, obligatorio |
+| `author_id`, `author_name` | `TEXT` | Quién lo hizo, con el nombre copiado y sin clave ajena |
+| `created_at` | `TIMESTAMPTZ` | |
+
+**RLS:** ✅ Por tenant_id, con políticas solo para leer y añadir: `kavana_app` no puede modificar ni borrar
+**Índices:** `idx_work_block_changes_order (tenant_id, order_id, created_at)`, `idx_work_block_changes_block (tenant_id, work_block_id)`
+
+---
+
 ### oee_metrics (vista/calculada)
 OEE se calcula desde `production_work_blocks` en el backend (servicio OEE). No es tabla propia.
 

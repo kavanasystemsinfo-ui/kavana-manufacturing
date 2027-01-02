@@ -21,6 +21,8 @@ export interface MyShiftKPIState {
  */
 export function useMyShiftKPI(): MyShiftKPIState {
   const [logs, setLogs] = useState<MyTimeLog[]>([]);
+  /** Cuándo se pidió lo último que ha contestado el servidor. */
+  const [pedido, setPedido] = useState<number | null>(null);
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
@@ -28,13 +30,17 @@ export function useMyShiftKPI(): MyShiftKPIState {
   const isSyncing = useHmiStore((s) => s.isSyncing);
   const ownBlocks = useHmiStore((s) => s.ownBlocks);
   const openStop = useHmiStore((s) => s.openStop);
+  const cola = useHmiStore((s) => s.cola);
+  const puestaAlDia = useHmiStore((s) => s.puestaAlDia);
 
   const refresh = useCallback(async () => {
+    const ahora = Date.now();
     try {
       // Ventana del turno en curso según el calendario de planta (noche
       // 22:00-06:00 incluida), no el día natural: un turno de noche se ve entero.
       const ventana = ventanaDeTurno(new Date());
       setLogs(await fetchMyTimeLogs({ from: ventana.inicio.toISOString(), to: ventana.fin.toISOString() }));
+      setPedido(ahora);
       setError(null);
     } catch (e) {
       setError(e instanceof Error ? e.message : 'No se pudo cargar tu turno de hoy.');
@@ -45,7 +51,7 @@ export function useMyShiftKPI(): MyShiftKPIState {
 
   useEffect(() => {
     void refresh();
-  }, [refresh, pendingCount, isSyncing]);
+  }, [refresh, pendingCount, isSyncing, puestaAlDia]);
 
   // Los partes propios cuentan aunque aún no hayan llegado al servidor, y la parada
   // en curso, hasta ahora. Misma ventana que la petición.
@@ -53,7 +59,7 @@ export function useMyShiftKPI(): MyShiftKPIState {
   const delTurno = (inicio: number) => inicio >= turno.inicio.getTime() && inicio < turno.fin.getTime();
   const blocks = [
     ...logs,
-    ...partesSinLlegar(ownBlocks, logs).filter((p) => delTurno(Date.parse(p.start_time))),
+    ...partesSinLlegar(ownBlocks, logs, pedido, cola).filter((p) => delTurno(Date.parse(p.start_time))),
     ...(openStop ? [paradaHastaAhora(openStop)] : []),
   ];
 

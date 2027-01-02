@@ -218,6 +218,20 @@
   "updated_at": "timestamp with time zone",
   "username": "text"
  },
+ "work_block_changes": {
+  "action": "text",
+  "author_id": "text",
+  "author_name": "text",
+  "created_at": "timestamp with time zone",
+  "id": "uuid",
+  "new_values": "jsonb",
+  "old_values": "jsonb",
+  "order_code": "text",
+  "order_id": "uuid",
+  "reason": "text",
+  "tenant_id": "bigint",
+  "work_block_id": "uuid"
+ },
  "workstation_calculators": {
   "created_at": "timestamp with time zone",
   "created_by": "uuid",

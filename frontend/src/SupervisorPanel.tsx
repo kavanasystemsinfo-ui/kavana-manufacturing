@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { useSupervisorPanel } from './hooks/useSupervisorPanel.js';
 import { ThemeToggle } from './components/ThemeToggle.js';
 import { LogoutButton } from './components/LogoutButton.js';
-import { ActivityFeed } from './components/ActivityFeed.js';
+import { OrderActivity } from './components/supervisor/OrderActivity.js';
 import { WorkstationBoard } from './components/WorkstationBoard.js';
 import { HelpModal } from './components/HelpModal.js';
 import { AiAdvisorFab } from './components/AiAdvisorFab.js';
@@ -34,7 +34,7 @@ import { TourButton } from './components/TourButton.js';
 export function SupervisorPanel() {
   const panel = useSupervisorPanel();
   const {
-    orders, models, workstations, workstationStatus, activity,
+    orders, models, workstations, workstationStatus,
     isLoading, error, showForm, setShowForm, selectedModel, setSelectedModel,
     selectedWorkstation, setSelectedWorkstation, quantity, setQuantity,
     orderNumber, setOrderNumber, measurement, setMeasurement, material,
@@ -222,6 +222,8 @@ export function SupervisorPanel() {
                 onLoadMore={() => void loadMoreOrders()}
               />
 
+              <OrderActivity panel={panel} />
+
               {isLoading && orders.length === 0 ? (
                 <Loading label="Cargando órdenes..." />
               ) : orders.length === 0 ? (
@@ -244,6 +246,8 @@ export function SupervisorPanel() {
                   orders={orders}
                   changeOrderStatus={changeOrderStatus}
                   onDelete={removeOrder}
+                  onActivity={handleToggleExpand}
+                  expandedOrder={expandedOrder}
                 />
               ) : (
                 <OrdersTable

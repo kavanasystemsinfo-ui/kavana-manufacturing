@@ -60,6 +60,15 @@ function fabrica(id: string, uds: number) {
   ordenes[id] = { ...o, produced_quantity: String(total), status: total >= o.quantity ? 'completed' : 'in_progress', updated_at: sello() };
 }
 
+/** Un supervisor corrige las buenas del primer parte de una orden, o lo anula con null. */
+function supervisorCambia(id: string, buenas: number | null) {
+  const parte = partes.find((p) => p.order_id === id)!;
+  const o = ordenes[id];
+  const total = Number(o.produced_quantity) - (parte.produced_quantity ?? 0) + (buenas ?? 0);
+  ordenes[id] = { ...o, produced_quantity: String(total), status: total >= o.quantity ? 'completed' : 'in_progress', updated_at: sello() };
+  partes = partes.flatMap((p) => (p !== parte ? [p] : buenas === null ? [] : [{ ...p, produced_quantity: buenas }]));
+}
+
 function cuerpoDe(url: string, opciones?: RequestInit): Response {
   const ruta = new URL(url, 'http://planta.test').pathname;
   if (ruta.endsWith('/operator/context')) {
@@ -152,7 +161,8 @@ async function registrarEnPantalla(buenas: number, desde = '08:00') {
   if (cambiar) fireEvent.click(cambiar);
   fireEvent.change(paso('orden-formulario')!.querySelector('input[type="time"]')!, { target: { value: desde } });
   fireEvent.change(within(paso('orden-produccion')!).getByRole('spinbutton'), { target: { value: String(buenas) } });
-  fireEvent.click(formulario.getByRole('button', { name: 'Registrar producción' }));
+  // Mientras envía algo, el botón dice «Guardando...».
+  fireEvent.click(await formulario.findByRole('button', { name: 'Registrar producción' }));
 }
 
 beforeEach(async () => {
@@ -287,6 +297,126 @@ describe.each([
     expect(paso('orden-resumen')!.textContent).toContain('Completada');
     expect(pedidas('/orders/available') - antes.lista).toBe(1);
     expect(pedidas(`/orders/${ORDEN}`) - antes.orden).toBe(1);
+  });
+});
+
+// ─── Corregir un parte (T-231) ──────────────────────────────────────────────
+describe.each([
+  ['Clásico', ClassicOperatorPanel],
+  ['Moderno', OperatorPanel],
+])('un cero de más en el panel %s', (_nombre, Panel) => {
+  const pintar = () => render(createElement(Panel));
+  /** El operario vuelve a la tablet cinco minutos después, con todo lo anterior ya contestado. */
+  const volverAMirar = async () => {
+    await waitFor(() => expect(store().isSyncing).toBe(false));
+    await act(() => new Promise((seguir) => setTimeout(seguir, 50)));
+    reloj('10:05');
+    Object.defineProperty(document, 'visibilityState', { value: 'visible', configurable: true });
+    act(() => { document.dispatchEvent(new Event('visibilitychange')); });
+  };
+  const ventana = () => screen.queryByRole('dialog', { name: 'Comprueba el parte' });
+  const buenas = () => (within(paso('orden-produccion')!).getByRole('spinbutton') as HTMLInputElement).value;
+
+  async function confirmar50000() {
+    await registrarEnPantalla(50_000);
+    fireEvent.click(await screen.findByRole('button', { name: 'Es correcto, registrar' }));
+    await waitFor(() => expect(cifras()).toContain('50.000 uds de 500 uds'));
+  }
+
+  it('avisa antes de guardar; «Revisar» vuelve con todo lo tecleado y no registra nada', async () => {
+    pintar();
+    await abrir('4465');
+    await registrarEnPantalla(50_000);
+
+    expect(ventana()!.textContent).toContain('Vas a registrar 50.000 buenas.');
+    expect(ventana()!.textContent).toContain('A la orden le faltan 500.');
+    expect(await localDb.offlineBlocks.count()).toBe(0);
+
+    fireEvent.click(screen.getByRole('button', { name: 'Revisar' }));
+    expect(ventana()).toBeNull();
+    expect(buenas()).toBe('50000');
+    expect(paso('orden-formulario')!.querySelector<HTMLInputElement>('input[type="time"]')!.value).toBe('08:00');
+    expect(partes).toHaveLength(0);
+  });
+
+  it('si es correcto, se registra una vez y con las horas que enseñaba la ventana', async () => {
+    pintar();
+    await abrir('4465');
+    await registrarEnPantalla(50_000);
+    await screen.findByRole('button', { name: 'Es correcto, registrar' });
+    reloj('10:07');
+    fireEvent.click(screen.getByRole('button', { name: 'Es correcto, registrar' }));
+    await waitFor(() => expect(partes).toHaveLength(1));
+    expect(partes[0]).toMatchObject({ produced_quantity: 50_000, end_time: a('10:00').toISOString() });
+    await waitFor(() => expect(buenas()).toBe(''));
+  });
+
+  it('sin red avisa igual y cuenta lo que está por enviar', async () => {
+    pintar();
+    await abrir('4465');
+    cortarRed();
+    await registrarEnPantalla(400);
+    await waitFor(() => expect(cifras()).toContain('400 uds por enviar'));
+    await waitFor(() => expect(buenas()).toBe(''));
+    expect(ventana()).toBeNull();
+    reloj('11:00');
+    await registrarEnPantalla(400, '10:00');
+    expect(ventana()!.textContent).toContain('A la orden le faltan 100, contando 400 que tienes por enviar.');
+  });
+
+  it('un parte normal no pregunta nada', async () => {
+    pintar();
+    await abrir('4465');
+    await registrarEnPantalla(200);
+    expect(ventana()).toBeNull();
+    await waitFor(() => expect(partes).toHaveLength(1));
+  });
+
+  it('corregido por el supervisor: la orden vuelve a la cola con las cifras buenas', async () => {
+    pintar();
+    await abrir('4465');
+    await confirmar50000();
+    fireEvent.click(screen.getByRole('button', { name: /Volver a la cola/ }));
+    await waitFor(() => expect(tarjeta('4465')).toBeNull());
+
+    supervisorCambia(ORDEN, 400);
+    await volverAMirar();
+    await waitFor(() => expect(tarjeta('4465')?.textContent).toContain('400 uds hechas · 80 %'));
+    await abrir('4465');
+    await waitFor(() => expect(paso('orden-ultimos')!.textContent).toContain('400 buenas'));
+    expect(paso('orden-ultimos')!.textContent).not.toContain('50.000');
+    expect(paso('orden-ultimos')!.querySelectorAll('li')).toHaveLength(1);
+  });
+
+  it('con la orden abierta, al volver a mirar se corrigen la cabecera y los últimos partes', async () => {
+    pintar();
+    await abrir('4465');
+    await confirmar50000();
+    supervisorCambia(ORDEN, 400);
+    await volverAMirar();
+    await waitFor(() => expect(cifras()).toContain('400 uds de 500 uds'));
+    expect(paso('orden-resumen')!.textContent).toContain('Produciendo');
+    await waitFor(() => expect(paso('orden-ultimos')!.textContent).toContain('400 buenas'));
+  });
+
+  it('un parte anulado no reaparece como si faltara por llegar, ni en la orden ni al cerrar turno', async () => {
+    pintar();
+    await abrir('4465');
+    await confirmar50000();
+    supervisorCambia(ORDEN, null);
+    await volverAMirar();
+    await waitFor(() => expect(paso('orden-ultimos')!.textContent).toContain('todavía no ha registrado nada'));
+    fireEvent.click(screen.getByRole('button', { name: /Volver a la cola/ }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Cerrar turno' }));
+    await waitFor(() => expect(paso('turno-cierre')!.textContent).toContain('Hoy no has registrado ningún bloque todavía.'));
+
+    // Y tras recargar sin red, la copia del dispositivo tampoco lo tiene.
+    olvidar();
+    cortarRed();
+    act(() => useHmiStore.setState({ isOnline: false }));
+    pintar();
+    await abrir('4465');
+    await waitFor(() => expect(paso('orden-ultimos')!.textContent).toContain('todavía no ha registrado nada'));
   });
 });
 

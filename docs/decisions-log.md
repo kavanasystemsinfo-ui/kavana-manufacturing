@@ -4,6 +4,19 @@ Este registro documenta las decisiones técnicas clave del proyecto, mostrando l
 
 ---
 
+## 2027-01-02 | Corregir y anular partes (T-231)
+
+**Decisión:** La tablet avisa de un parte raro, sin prohibirlo, y el supervisor puede corregirlo o anularlo dejando historial. Al anular, el parte se borra de `production_work_blocks` y su copia completa pasa a `work_block_changes`.
+
+**Contexto:** Un cero de más (50.000 en una orden de 500) completaba la orden, la quitaba de la cola del operario y nadie podía arreglarlo.
+
+**Alternativas consideradas:**
+- Marcar el parte como anulado en su propia tabla → Descartada: todas las consultas de OEE, analítica, informes y asistente tendrían que aprender a ignorarlo, y olvidar una daría cifras falsas.
+- Prohibir las cantidades raras → Descartada: a veces son ciertas, y el operario se quedaría sin poder registrar.
+- Abrir la vuelta de completada a en curso en la máquina de estados → Descartada: cualquiera reabriría órdenes moviendo la tarjeta. Solo la reabre una corrección, y solo si la completó esa cantidad.
+
+---
+
 ## 2026-07-21 | Módulo Utillajes — Estimación preventiva de vida útil
 
 **Decisión:** Implementar módulo de utillajes como sistema de estimación preventiva, no de tracking en tiempo real. Ciclos calculados automáticamente según `cycles_per_piece × piezas_producidas`.

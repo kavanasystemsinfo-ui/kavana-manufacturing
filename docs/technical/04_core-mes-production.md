@@ -90,6 +90,21 @@ Estado: no implementada en SQL.
 - El avance y el cierre de la orden cuentan solo las buenas; con cualquier pieza fabricada pasa a en curso.
 - OEE: calidad = buenas / fabricado; rendimiento = fabricado por hora frente al objetivo.
 
+## Corregir y anular partes (T-231)
+
+Un supervisor o un administrador puede arreglar un parte mal tecleado. El operario no: recibe un 403.
+
+- `PATCH /production/time-logs/:id`: buenas, defectos y horas en los partes de producción; solo las horas en las paradas. En el cuerpo viaja solo lo que cambia.
+- `POST /production/time-logs/:id/void`: el parte sale de `production_work_blocks`, así que deja de contar en OEE, analítica e informes sin que ninguna consulta tenga que ignorarlo.
+- Las dos piden `reason` (motivo) y `version`, la del parte que se estaba viendo. Si ya es otra, responden 409 y no pisan nada.
+- Todo va en una transacción con la orden bloqueada. Los totales de la orden se mueven por la diferencia, nunca bajan de cero y no cambian si el puesto es intermedio (`counts_output = false`).
+- Estado de la orden (`estadoTrasCorregir`): una completada se reabre solo si llegaba a la cantidad y ya no llega; la que alguien cerró a mano con menos piezas sigue cerrada; si con la corrección llega, se completa; una anulada no se toca. Mover la tarjeta a mano sigue sin poder reabrirla.
+- Historial en `work_block_changes`: quién, cuándo, por qué y el parte entero de antes y de después. Solo se lee y se añade.
+- Si la tablet vuelve a enviar un parte corregido o anulado (mismo `id`), se responde «ya sincronizado» y no se crea. Apuntar a mano el mismo tramo después de anularlo sí entra, porque lleva otro `id`.
+- `GET /orders/:id/activity` devuelve los partes con `version`, `editable` y `changes`, y también los anulados, con `voided: true`.
+- `oee_metrics` no necesita nada: el recálculo borra el periodo y lo rehace desde los partes, y hoy ningún proceso lo encola.
+- En la demo pública solo se cambian los partes de las cuentas públicas (`parteBloqueadoEnDemo`).
+
 ## Máquina de estados
 
 Estados de orden:
@@ -170,8 +185,8 @@ WHERE u.tenant_id = $1 AND u.id = $2
 ```sql
 SELECT o.id, o.model_id, o.workstation_id, o.quantity, o.status, o.created_by,
        o.created_at, o.updated_at,
-       mm.name as model_name,
-       w.name as workstation_name
+       mm.name as model_name, mm.target_rate,
+       w.name as workstation_name, w.counts_output
 FROM orders o
 LEFT JOIN manufacturing_models mm ON mm.tenant_id = o.tenant_id AND mm.id = o.model_id
 LEFT JOIN workstations w ON w.tenant_id = o.tenant_id AND w.id = o.workstation_id

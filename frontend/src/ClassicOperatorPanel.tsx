@@ -13,6 +13,7 @@ import { LogoutButton } from './components/LogoutButton.js';
 import { HelpModal } from './components/HelpModal.js';
 import { IncidenciaModal } from './components/operator/IncidenciaModal.js';
 import { PauseModal } from './components/operator/PauseModal.js';
+import { AvisoParte } from './components/operator/AvisoParte.js';
 import { OrderQueue } from './components/operator/OrderQueue.js';
 import { OrderSummary } from './components/operator/OrderSummary.js';
 import { StationLogs } from './components/operator/StationLogs.js';
@@ -57,6 +58,7 @@ export function ClassicOperatorPanel() {
     editingCustomFields, setEditingCustomFields,
     isSavingCustomFields,
     handleRegisterBlock, handleSaveCustomFields,
+    parteEnDuda, revisarParte, confirmarParte,
     schemaFields, customFields, filteredOrders, stopMinutesInForm,
   } = useOperatorPanel();
   const [isIncidenciaModalOpen, setIsIncidenciaModalOpen] = useState(false);
@@ -288,6 +290,7 @@ export function ClassicOperatorPanel() {
         />
       )}
       <TourComponent {...tourProps} />
+      <AvisoParte parte={parteEnDuda} onRevisar={revisarParte} onRegistrar={confirmarParte} />
       <PauseModal
         isOpen={isPauseModalOpen}
         onClose={() => setIsPauseModalOpen(false)}
