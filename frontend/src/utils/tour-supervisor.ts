@@ -257,7 +257,7 @@ export function toursSupervisor(irA: (pestana: PestanaTour) => void): Record<Pes
         anchor: 'ordenes-contenido',
         title: 'Trabajar con las órdenes',
         content:
-          'En el tablero, el botón Iniciar o Completar avanza la orden y arrastrarla la cambia de columna. En la lista, el botón Actividad despliega lo registrado en esa orden.',
+          'En el tablero, el botón Iniciar o Completar avanza la orden y arrastrarla la cambia de columna. El botón Actividad enseña sus partes, y ahí puedes corregir o anular uno mal tecleado.',
       },
       {
         id: 'ordenes-nueva',

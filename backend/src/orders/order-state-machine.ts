@@ -74,3 +74,17 @@ export function getAllowedTransitions(currentStatus: OrderStatus): OrderStatus[]
 export function isTerminalStatus(status: OrderStatus): boolean {
   return VALID_TRANSITIONS[status].length === 0;
 }
+
+/**
+ * Estado de una orden al corregir o anular uno de sus partes (T-231). Es la única
+ * forma de reabrir una completada, y solo si la completó la cantidad que se corrige:
+ * la que alguien cerró a mano con menos piezas sigue cerrada. Una anulada no se toca.
+ * No pasa por VALID_TRANSITIONS a propósito: nadie puede reabrirla moviendo la tarjeta.
+ */
+export function estadoTrasCorregir(estado: OrderStatus, cantidad: number, buenasAntes: number, buenasDespues: number): OrderStatus {
+  if (estado === 'cancelled') return estado;
+  const llegaba = buenasAntes >= cantidad;
+  const llega = buenasDespues >= cantidad;
+  if (estado === 'completed') return llegaba && !llega ? 'in_progress' : estado;
+  return !llegaba && llega ? 'completed' : estado;
+}

@@ -10,6 +10,6 @@ export default defineConfig({
     globals: true,
     setupFiles: ['@testing-library/jest-dom'],
     // Empaquetados por Vite, usan el React 19 de frontend; cargados por Node, react-dom coge el 18 de la raíz.
-    deps: { optimizer: { client: { enabled: true, include: ['react', 'react/jsx-dev-runtime', 'react-dom', 'react-dom/client', '@testing-library/react', 'zustand', 'qrcode.react'] } } },
+    deps: { optimizer: { client: { enabled: true, include: ['react', 'react/jsx-dev-runtime', 'react-dom', 'react-dom/client', '@testing-library/react', 'zustand', 'qrcode.react', '@dnd-kit/core', '@dnd-kit/sortable', '@dnd-kit/utilities'] } } },
   },
 });

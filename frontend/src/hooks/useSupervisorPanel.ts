@@ -17,6 +17,10 @@ export interface SupervisorPanelState {
   workstations: ReturnType<typeof useSupervisorStore.getState>['workstations'];
   workstationStatus: ReturnType<typeof useSupervisorStore.getState>['workstationStatus'];
   activity: ReturnType<typeof useSupervisorStore.getState>['activity'];
+  activityOrder: ReturnType<typeof useSupervisorStore.getState>['activityOrder'];
+  activityStatus: ReturnType<typeof useSupervisorStore.getState>['activityStatus'];
+  reloadActivity: () => void;
+  changeBlock: ReturnType<typeof useSupervisorStore.getState>['changeBlock'];
   isLoading: boolean;
   error: string | null;
   /** Filtros de órdenes aplicados en servidor (compartidos por los dos temas). */
@@ -153,9 +157,8 @@ const [criticalStockError, setCriticalStockError] = useState<string | null>(null
   }, []);
 
   useEffect(() => {
-    if (expandedOrder) {
-      void store.loadOrderActivity(expandedOrder);
-    }
+    if (expandedOrder) void store.loadOrderActivity(expandedOrder);
+    else store.closeOrderActivity();
   }, [expandedOrder]);
 
   const handleSubmit = async (e: React.FormEvent) => {
@@ -233,6 +236,10 @@ const [criticalStockError, setCriticalStockError] = useState<string | null>(null
     workstations: store.workstations,
     workstationStatus: store.workstationStatus,
     activity: store.activity,
+    activityOrder: store.activityOrder,
+    activityStatus: store.activityStatus,
+    reloadActivity: () => { if (expandedOrder) void store.loadOrderActivity(expandedOrder); },
+    changeBlock: store.changeBlock,
     isLoading: store.isLoading,
     error: store.error,
     filters: store.filters,

@@ -3,7 +3,7 @@ import { sendStationCheck } from '../api/quality.js';
 import type { MedidasCalidad, ResultadoCalidad } from '../utils/quality-rules.js';
 import { localDb, type OfflineWorkBlock, type OpenStop } from '../db/local-db.js';
 import { fetchMyTimeLogs, type MyTimeLog } from '../api/my-time-logs.js';
-import { finDeParada, inicioDeParada, repartir, trozosDeProduccion } from '../utils/paradas.js';
+import { finDeParada, inicioDeParada, repartir, trozosDeProduccion, type ParteGuardado } from '../utils/paradas.js';
 import { ApiError, callApiWithTimeout } from '../api/client.js';
 import { fetchCapabilities, type TenantCapabilities } from '../api/admin.js';
 
@@ -29,6 +29,9 @@ export interface AvailableOrder {
   custom_fields: Record<string, any>;
   model_name: string | null;
   workstation_name: string | null;
+  /** Objetivo del producto por hora y si el puesto hace avanzar la orden. Una copia antigua no los trae. */
+  target_rate?: number | string | null;
+  counts_output?: boolean | null;
   created_at: string;
   updated_at: string;
 }
@@ -77,9 +80,11 @@ interface HmiState {
   /** La parada en curso de este operario, aunque la pulsara en otra orden. */
   openStop: OpenStop | null;
   /** Sus partes: los últimos que ha traído el servidor y los que esperan en la cola. */
-  ownBlocks: MyTimeLog[];
+  ownBlocks: ParteGuardado[];
   /** Lo que hay en la cola del dispositivo sin enviar, sea de quien sea. */
   cola: OfflineWorkBlock[];
+  /** Sube cada vez que se vuelve a preguntar al servidor: las listas de partes se piden de nuevo. */
+  puestaAlDia: number;
   /** La versión más nueva que se conoce de cada orden: nada más viejo la pisa. */
   ordenesVistas: Record<string, OrdenRecibida>;
 
@@ -190,8 +195,6 @@ const ESPERA_PROPIOS_MS = 3_000;
 /** De quién se han traído ya los partes desde que se abrió la pantalla. */
 let propiosCargadosDe: string | null = null;
 
-/** `enviado`: cuándo lo entregó esta tablet. Una respuesta pedida antes de eso no lo trae. */
-type ParteGuardado = MyTimeLog & { enviado?: number };
 const clavePropios = (operario: string) => `mis-partes:${operario}`;
 
 function comoParte(b: OfflineWorkBlock): MyTimeLog {
@@ -212,7 +215,7 @@ function comoParte(b: OfflineWorkBlock): MyTimeLog {
 }
 
 /** Lo guardado del servidor más la cola. Se llama siempre dentro de una transacción. */
-async function propiosEnBase(operario: string): Promise<MyTimeLog[]> {
+async function propiosEnBase(operario: string): Promise<ParteGuardado[]> {
   const copia = await localDb.snapshots.get(clavePropios(operario));
   const guardados = (copia?.payload as ParteGuardado[] | undefined) ?? [];
   const ids = new Set(guardados.map((b) => b.id));
@@ -410,6 +413,7 @@ export const useHmiStore = create<HmiState>()((set, get) => ({
   openStop: null,
   ownBlocks: [],
   cola: [],
+  puestaAlDia: 0,
   ordenesVistas: {},
   capabilities: null,
 
@@ -556,7 +560,7 @@ export const useHmiStore = create<HmiState>()((set, get) => ({
     const estabaEnUna = get().orderId !== null;
     set({ orderId: null, activeOrder: null, selectedOrder: null, selectedOrderCustomFields: null });
     // La orden la comparten varios puestos y turnos: al volver a la cola se pide de nuevo.
-    if (estabaEnUna) refrescarCola();
+    if (estabaEnUna) ponerAlDia();
   },
 
   loadOrder: async (orderId: string) => {
@@ -855,19 +859,18 @@ function sinRepetir(clave: string, pedir: () => Promise<void>): void {
   enCurso.set(clave, pedir().finally(() => enCurso.delete(clave)));
 }
 
-function refrescarCola(): void {
-  sinRepetir('cola', () => useHmiStore.getState().loadAvailableOrders());
-}
-
 /**
- * Trae lo que hayan hecho otros puestos y turnos con la orden abierta y la cola. Se llama
- * al recuperar la red y al volver a verse la pantalla; nunca por temporizador, porque la
- * demo vive en un servidor gratuito que así podría dormirse.
+ * Trae lo que hayan hecho otros puestos y turnos con la orden abierta y la cola, y lo que
+ * un supervisor haya corregido o anulado en los partes propios. Se llama al recuperar la
+ * red, al volver a verse la pantalla y al volver a la cola; nunca por temporizador, porque
+ * la demo vive en un servidor gratuito que así podría dormirse.
  */
 export function ponerAlDia(): void {
-  const { isOnline, orderId, loadOrder } = useHmiStore.getState();
+  const { isOnline, orderId, loadOrder, loadOwnBlocks, puestaAlDia } = useHmiStore.getState();
   if (!isOnline) return;
-  refrescarCola();
+  useHmiStore.setState({ puestaAlDia: puestaAlDia + 1 });
+  sinRepetir('cola', () => useHmiStore.getState().loadAvailableOrders());
+  sinRepetir('propios', loadOwnBlocks);
   if (orderId) sinRepetir(`orden:${orderId}`, () => loadOrder(orderId));
 }
 

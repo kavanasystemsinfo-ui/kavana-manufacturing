@@ -1,6 +1,7 @@
 import { Body, Controller, Get, NotFoundException, Param, Patch, Post, Query, Inject, UseGuards} from '@nestjs/common';
 import { CoreMesProductionService } from './core-mes-production.service.js';
 import {
+  correctWorkBlockSchema,
   createCalculatorSchema,
   createProductionOrderSchema,
   listCalculatorsQuerySchema,
@@ -8,6 +9,7 @@ import {
   syncWorkBlockSchema,
   transitionProductionOrderSchema,
   updateCustomFieldsSchema,
+  voidWorkBlockSchema,
 } from './dto.js';
 import { getTenantContext } from '../auth/tenant-context.storage.js';
 import { postgresPool } from '../db/postgres.provider.js';
@@ -84,6 +86,18 @@ export class CoreMesProductionController {
   syncWorkBlock(@Body() body: unknown) {
     const dto = syncWorkBlockSchema.parse(body);
     return this.service.syncWorkBlock(dto);
+  }
+
+  @Patch('time-logs/:id')
+  @RequireRole('supervisor', 'tenant_admin')
+  correctWorkBlock(@Param('id') id: string, @Body() body: unknown) {
+    return this.service.correctWorkBlock(id, correctWorkBlockSchema.parse(body));
+  }
+
+  @Post('time-logs/:id/void')
+  @RequireRole('supervisor', 'tenant_admin')
+  voidWorkBlock(@Param('id') id: string, @Body() body: unknown) {
+    return this.service.voidWorkBlock(id, voidWorkBlockSchema.parse(body));
   }
 
   @Get('time-logs/mine')

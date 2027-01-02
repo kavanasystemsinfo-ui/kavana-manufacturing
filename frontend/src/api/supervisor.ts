@@ -73,6 +73,46 @@ export interface ActivityBlock {
   defect_quantity: number | null;
   downtime_reason: string | null;
   operator_name: string | null;
+  /** La que se está viendo: al corregir se manda, y si ya es otra el servidor lo rechaza. */
+  version: number;
+  /** Anulado: se sigue viendo, pero no cuenta en nada. */
+  voided: boolean;
+  /** false en un puesto intermedio: su parte no mueve la orden. */
+  counts_output: boolean;
+  /** false en los partes simulados de la demo, que no se pueden cambiar. */
+  editable: boolean;
+  changes: BlockChange[];
+}
+
+export interface BlockValues {
+  start_time: string;
+  end_time: string;
+  produced_quantity: number | null;
+  defect_quantity: number | null;
+}
+
+/** Una corrección o una anulación, con quién, cuándo, por qué y cómo estaba. */
+export interface BlockChange {
+  id: string;
+  action: 'corregido' | 'anulado';
+  reason: string;
+  author_name: string;
+  created_at: string;
+  before: BlockValues;
+  after: BlockValues | null;
+}
+
+export interface VoidBlockData {
+  version: number;
+  reason: string;
+}
+
+/** Solo lo que cambia. */
+export interface CorrectBlockData extends VoidBlockData {
+  start_time?: string;
+  end_time?: string;
+  produced_quantity?: number;
+  defect_quantity?: number;
 }
 
 export interface Material {
@@ -167,6 +207,14 @@ export async function deleteOrder(id: string): Promise<void> {
 // Activity
 export async function fetchOrderActivity(orderId: string): Promise<ActivityBlock[]> {
   return callApiWithTimeout<ActivityBlock[]>(`${API_BASE}/orders/${orderId}/activity`);
+}
+
+export async function correctBlock(id: string, data: CorrectBlockData): Promise<{ order: Partial<Order> & { id: string } }> {
+  return callApiWithTimeout(`${API_BASE}/production/time-logs/${id}`, { method: 'PATCH', body: JSON.stringify(data) });
+}
+
+export async function voidBlock(id: string, data: VoidBlockData): Promise<{ order: Partial<Order> & { id: string } }> {
+  return callApiWithTimeout(`${API_BASE}/production/time-logs/${id}/void`, { method: 'POST', body: JSON.stringify(data) });
 }
 
 // Workstation Status

@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { useSupervisorPanel } from './hooks/useSupervisorPanel.js';
 import { ThemeToggle } from './components/ThemeToggle.js';
 import { LogoutButton } from './components/LogoutButton.js';
-import { ActivityFeed } from './components/ActivityFeed.js';
+import { OrderActivity } from './components/supervisor/OrderActivity.js';
 import { WorkstationBoard } from './components/WorkstationBoard.js';
 import { KanbanBoard } from './components/KanbanBoard.js';
 import { IncidenciasKanban } from './components/incidencias/IncidenciasKanban.js';
@@ -68,12 +68,12 @@ function IncidenciasTablero({ incidencias, loading, error, onStatusChange, onDel
 export function ClassicSupervisorPanel() {
   const panel = useSupervisorPanel();
   const {
-    orders, models, workstations, workstationStatus, activity,
+    orders, models, workstations, workstationStatus,
     isLoading, error, showForm, setShowForm, selectedModel, setSelectedModel,
     selectedWorkstation, setSelectedWorkstation, quantity, setQuantity,
     orderNumber, setOrderNumber, measurement, setMeasurement, material,
     setMaterial, notes, setNotes, activeTab, setActiveTab, expandedOrder,
-    setExpandedOrder, incidencias, incidenciasLoading, incidenciasError,
+    handleToggleExpand, incidencias, incidenciasLoading, incidenciasError,
     filters, setFilters, hasMore, loadMoreOrders, orderNotice, incidenciaNotice,
     handleSubmit, changeOrderStatus, removeOrder, changeIncidenciaStatus, removeIncidencia,
   } = panel;
@@ -225,6 +225,8 @@ export function ClassicSupervisorPanel() {
                 onLoadMore={() => void loadMoreOrders()}
               />
 
+              <OrderActivity panel={panel} isClassic />
+
               {isLoading && orders.length === 0 ? (
                 <Loading label="Cargando órdenes..." isClassic />
               ) : orders.length === 0 ? (
@@ -244,6 +246,8 @@ export function ClassicSupervisorPanel() {
                   changeOrderStatus={changeOrderStatus}
                   isClassic
                   onDelete={removeOrder}
+                  onActivity={handleToggleExpand}
+                  expandedOrder={expandedOrder}
                 />
               ) : (
                 <OrdersTable
@@ -251,22 +255,11 @@ export function ClassicSupervisorPanel() {
                   orders={orders}
                   onStatusChange={changeOrderStatus}
                   onDelete={removeOrder}
-                  onActivity={(id) => setExpandedOrder(expandedOrder === id ? null : id)}
+                  onActivity={handleToggleExpand}
                   expandedOrder={expandedOrder}
                 />
               )}
 
-              {expandedOrder && (
-                <section className="mt-4 rounded-lg border border-slate-200 bg-white p-4 shadow-sm">
-                  <div className="mb-3 flex items-center justify-between gap-3">
-                    <h4 className="text-xs font-bold uppercase tracking-wider text-slate-500">Actividad de la orden</h4>
-                    <button type="button" onClick={() => setExpandedOrder(null)} className={themed(BUTTON_SECONDARY, true)}>
-                      Cerrar
-                    </button>
-                  </div>
-                  <ActivityFeed activity={activity} />
-                </section>
-              )}
             </>
           ) : activeTab === 'workstations' ? (
             <WorkstationBoard workstations={workstationStatus} isClassic />

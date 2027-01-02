@@ -40,8 +40,8 @@ export class OrdersController {
       `SELECT o.id, o.code, o.model_id, o.workstation_id, o.quantity, o.status, o.created_by,
               o.custom_fields, o.produced_quantity, o.defect_quantity,
               o.created_at, o.updated_at,
-              mm.name as model_name,
-              w.name as workstation_name
+              mm.name as model_name, mm.target_rate,
+              w.name as workstation_name, w.counts_output
        FROM orders o
        LEFT JOIN manufacturing_models mm ON mm.tenant_id = o.tenant_id AND mm.id = o.model_id
        LEFT JOIN workstations w ON w.tenant_id = o.tenant_id AND w.id = o.workstation_id

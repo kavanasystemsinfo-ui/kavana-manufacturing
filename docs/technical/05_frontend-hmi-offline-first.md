@@ -91,6 +91,21 @@ La Fase 4 tiene una base ejecutable y comprobada con build:
 5. Si falla una llamada, el evento pasa a dead-letter para revisión.
 6. El backend valida `tenant_id`, idempotencia por `client_event_id`, máquina de estados y motivo de parada antes de confirmar.
 
+### Aviso antes de registrar un parte raro (T-231)
+
+`motivosDeDuda` (`frontend/src/utils/parte-dudoso.ts`) mira el parte antes de guardarlo, también sin red. Si algo extraña, una ventana enseña lo que se va a registrar y por qué, con «Revisar» y «Es correcto, registrar». Avisa, nunca prohíbe:
+
+- con este parte y lo que está por enviar, las buenas pasarían en más de un 10 % lo previsto en la orden (no se mira en puestos intermedios);
+- lo fabricado por hora, sin contar las paradas, supera el doble del objetivo del producto (no se mira si no tiene objetivo);
+- el tramo dura más de 12 horas;
+- el parte empezó hace más de 7 días.
+
+El objetivo (`target_rate`) y si el puesto cuenta (`counts_output`) llegan con la lista de órdenes. Una copia guardada antes de T-231 no los trae: el ritmo no se comprueba y se supone que el puesto cuenta, igual que hace el servidor.
+
+### Cuando un supervisor corrige o anula un parte
+
+La tablet vuelve a preguntar al recuperar la red, al volver a verse la pantalla y al volver a la cola (`ponerAlDia`). Un parte propio que el servidor ya no trae está anulado y deja de verse; solo se da por pendiente lo que sigue en la cola o se ha enviado después de preguntar (`partesSinLlegar`).
+
 ## Criterios de aceptación cubiertos
 
 | Criterio | Estado | Evidencia |

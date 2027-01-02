@@ -1,6 +1,6 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import type { NextFunction, Request, Response } from 'express';
-import { DemoReadOnlyMiddleware } from './demo-readonly.middleware.js';
+import { DemoReadOnlyMiddleware, parteBloqueadoEnDemo } from './demo-readonly.middleware.js';
 import * as storage from './tenant-context.storage.js';
 import type { KavanaRole } from './tenant-context.interface.js';
 
@@ -116,6 +116,31 @@ describe('DemoReadOnlyMiddleware', () => {
     middleware.use(req, res, next);
     expect(res.status).toHaveBeenCalledWith(403);
     expect(next).not.toHaveBeenCalled();
+  });
+
+  it('deja pasar corregir y anular un parte, y ninguna otra ruta de partes (T-231)', () => {
+    asDemoTenant();
+    const pasa = (metodo: string, ruta: string) => {
+      const res = makeRes();
+      const seguir = vi.fn();
+      middleware.use(makeReq(metodo, ruta, { version: 1, reason: 'x' }), res, seguir);
+      return seguir.mock.calls.length === 1;
+    };
+    expect(pasa('PATCH', `/api/v1/production/time-logs/${UUID}`)).toBe(true);
+    expect(pasa('POST', `/api/v1/production/time-logs/${UUID}/void`)).toBe(true);
+    expect(pasa('PUT', `/api/v1/production/time-logs/${UUID}`)).toBe(false);
+    expect(pasa('DELETE', `/api/v1/production/time-logs/${UUID}`)).toBe(false);
+    expect(pasa('POST', `/api/v1/production/time-logs/${UUID}`)).toBe(false);
+    expect(pasa('PATCH', `/api/v1/production/time-logs/${UUID}/void`)).toBe(false);
+    expect(pasa('PATCH', `/api/v1/production/orders/${UUID}/custom-fields`)).toBe(false);
+  });
+
+  it('en la demo solo se cambian los partes de las cuentas públicas; en una planta real, todos (T-231)', () => {
+    const demo = { tenantId: 100n, userId: 'u1', role: 'supervisor' as const };
+    expect(['1094', '047', 'admin'].map((u) => parteBloqueadoEnDemo(demo, u))).toEqual([false, false, false]);
+    expect(['op08', 'op12', null].map((u) => parteBloqueadoEnDemo(demo, u))).toEqual([true, true, true]);
+    expect(parteBloqueadoEnDemo({ ...demo, owner: true }, 'op08')).toBe(false);
+    expect(parteBloqueadoEnDemo({ ...demo, tenantId: 7n }, 'op08')).toBe(false);
   });
 
   it('por la puerta del estado no se cuela ningún otro campo (T-201)', () => {

@@ -51,6 +51,10 @@ El modelo empieza siempre el 2026-11-16 y da siempre lo mismo: solo cambia hasta
 2. Escribe los últimos 3 días. Cada fila tiene un identificador fijo, así que relanzarlo no duplica nada y
    repone las órdenes, partes e incidencias de la planta que un visitante haya cambiado o borrado.
 
+Un visitante solo puede corregir o anular los partes de las cuentas públicas (`1094`, `047`, `admin`), nunca los de los
+operarios simulados: si les moviera las horas, el siguiente parte del simulador chocaría con el límite de solapes y el cron
+fallaría (T-231). Lo que queda en `work_block_changes` no lo borra ninguna limpieza, pero en la demo deja de verse a las 24 horas.
+
 ## El mismo cron en GitHub Actions (T-217)
 
 `.github/workflows/simulador-demo.yml` lanza lo mismo sin el VPS: la simulación cada hora (minuto 23) y la limpieza de

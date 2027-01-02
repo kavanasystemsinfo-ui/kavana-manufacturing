@@ -52,7 +52,8 @@ sabe usar, pero con una interfaz que un operario de planta entiende sin manual.
 - **Despliegue automático**: push a `main` → Render (API) y Vercel (web), con
   verificación de salud después.
 - **La demo se defiende sola**: en el tenant público el borrado está bloqueado
-  (403) y solo se permite cambiar el estado de órdenes e incidencias, así que un
+  (403) y solo se permite cambiar el estado de órdenes e incidencias y corregir
+  los partes que registran las cuentas públicas, así que un
   visitante no puede dejar la demo sin datos. Verificado con un script
   (`scripts/verificar_blindaje_demo.py`, 10 comprobaciones).
 

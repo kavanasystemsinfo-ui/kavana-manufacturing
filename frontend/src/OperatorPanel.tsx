@@ -48,6 +48,7 @@ import { LogoutButton } from './components/LogoutButton.js';
 import { HelpModal } from './components/HelpModal.js';
 import { AiAdvisorFab } from './components/AiAdvisorFab.js';
 import { PauseModal } from './components/operator/PauseModal.js';
+import { AvisoParte } from './components/operator/AvisoParte.js';
 import { OrderQueue } from './components/operator/OrderQueue.js';
 import { OrderSummary } from './components/operator/OrderSummary.js';
 import { StationLogs } from './components/operator/StationLogs.js';
@@ -130,6 +131,9 @@ export function OperatorPanel() {
     setEditingCustomFields,
     isSavingCustomFields,
     handleRegisterBlock,
+    parteEnDuda,
+    revisarParte,
+    confirmarParte,
     handleSaveCustomFields,
     schemaFields,
     customFields,
@@ -447,6 +451,7 @@ export function OperatorPanel() {
       </main>
       <AiAdvisorFab />
       <TourComponent {...tourProps} />
+      <AvisoParte parte={parteEnDuda} onRevisar={revisarParte} onRegistrar={confirmarParte} />
       <PauseModal
         isOpen={isPauseModalOpen}
         onClose={() => setIsPauseModalOpen(false)}

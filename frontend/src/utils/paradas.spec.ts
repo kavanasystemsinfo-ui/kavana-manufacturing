@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { finDeParada, inicioDeParada, minutosDescontados, repartir, trozosDeProduccion, type PartePropio } from './paradas.js';
+import { finDeParada, inicioDeParada, minutosDescontados, repartir, trozosDeProduccion, partesSinLlegar, type PartePropio } from './paradas.js';
 
 const a = (hora: string) => new Date(`2026-11-02T${hora.length === 5 ? `${hora}:00` : hora}`);
 const parada = (desde: string, hasta: string): PartePropio => ({ type: 'parada', start_time: a(desde).toISOString(), end_time: a(hasta).toISOString() });
@@ -101,5 +101,22 @@ describe('minutosDescontados', () => {
     expect(minutosDescontados('08:00', '12:00', [parada('10:20', '10:40')], abierta('11:45'), ahora)).toBe(35);
     expect(minutosDescontados('08:00', '09:00', [parada('10:20', '10:40')], null, ahora)).toBe(0);
     expect(minutosDescontados('', '12:00', [parada('10:20', '10:40')], null, ahora)).toBe(0);
+  });
+});
+
+describe('partesSinLlegar', () => {
+  const propio = (id: string, enviado?: number) => ({ id, enviado }) as never;
+  const cola = [{ id: 'en-cola' }];
+  const propios = [propio('en-cola'), propio('recien-enviado', 200), propio('enviado-antes', 50), propio('anulado')];
+  const ids = (pedido: number | null) => partesSinLlegar(propios, [], pedido, cola).map((p) => p.id);
+
+  it('si el servidor ya ha contestado y no trae uno antiguo, es que lo han anulado (T-231)', () => {
+    expect(ids(100)).toEqual(['en-cola', 'recien-enviado']);
+  });
+  it('sin respuesta del servidor vale todo lo que guarda la tablet', () => {
+    expect(ids(null)).toHaveLength(4);
+  });
+  it('lo que ya trae el servidor no se repite', () => {
+    expect(partesSinLlegar(propios, [propio('en-cola')], 100, cola).map((p) => p.id)).toEqual(['recien-enviado']);
   });
 });

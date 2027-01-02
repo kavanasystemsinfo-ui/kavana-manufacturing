@@ -8,12 +8,15 @@ import {
   fetchManufacturingModels,
   fetchWorkstations,
   fetchOrderActivity,
+  correctBlock,
+  voidBlock,
   fetchWorkstationsStatus,
   type Order,
   type ManufacturingModel,
   type OrderStatusCounts,
   type Workstation,
   type ActivityBlock,
+  type CorrectBlockData,
 } from '../api/supervisor.js';
 import type { WorkstationLive } from '../components/WorkstationBoard.js';
 import {
@@ -36,6 +39,10 @@ interface SupervisorState {
   workstations: Workstation[];
   workstationStatus: WorkstationLive[];
   activity: ActivityBlock[];
+  /** La orden cuya actividad se está viendo. Se guarda aparte porque al cambiar de estado puede salir del listado. */
+  activityOrder: Order | null;
+  /** «Cargando» y «no se ha podido» no son lo mismo que «no hay nada». */
+  activityStatus: 'cargando' | 'lista' | 'error';
   isLoading: boolean;
   error: string | null;
   isPolling: boolean;
@@ -53,7 +60,11 @@ interface SupervisorState {
   loadModels: () => Promise<void>;
   loadWorkstations: () => Promise<void>;
   loadWorkstationStatus: () => Promise<void>;
+  /** Abre la actividad de una orden o, si ya es la abierta, la pone al día sin que parpadee. */
   loadOrderActivity: (orderId: string) => Promise<void>;
+  closeOrderActivity: () => void;
+  /** Corrige un parte, o lo anula con `cambios` a null. Devuelve el motivo si no se ha podido. */
+  changeBlock: (block: ActivityBlock, reason: string, cambios: Omit<CorrectBlockData, 'version' | 'reason'> | null) => Promise<string | null>;
   addOrder: (data: { model_id: string; workstation_id: string; quantity: number; custom_fields?: Record<string, unknown> }) => Promise<void>;
   changeOrderStatus: (orderId: string, status: string) => Promise<void>;
   removeOrder: (orderId: string) => Promise<void>;
@@ -62,6 +73,8 @@ interface SupervisorState {
 }
 
 let pollingInterval: ReturnType<typeof setInterval> | null = null;
+/** La última petición de actividad: una respuesta anterior que llega tarde no la pisa. */
+let ultimaActividad = 0;
 
 export const useSupervisorStore = create<SupervisorState>((set, get) => ({
   orders: [],
@@ -70,6 +83,8 @@ export const useSupervisorStore = create<SupervisorState>((set, get) => ({
   workstations: [],
   workstationStatus: [],
   activity: [],
+  activityOrder: null,
+  activityStatus: 'lista',
   isLoading: false,
   error: null,
   isPolling: false,
@@ -81,7 +96,12 @@ export const useSupervisorStore = create<SupervisorState>((set, get) => ({
     try {
       const filters = get().filters;
       const orders = await fetchOrders(filters);
-      set({ orders, hasMore: orders.length >= filters.limit });
+      const abierta = get().activityOrder;
+      set({
+        orders,
+        hasMore: orders.length >= filters.limit,
+        activityOrder: orders.find((o) => o.id === abierta?.id) ?? abierta,
+      });
     } catch (err) {
       set({ error: err instanceof Error ? err.message : 'Error loading orders' });
     }
@@ -141,12 +161,43 @@ export const useSupervisorStore = create<SupervisorState>((set, get) => ({
   },
 
   loadOrderActivity: async (orderId: string) => {
+    const { activityOrder, orders, activityStatus } = get();
+    if (activityOrder?.id !== orderId) {
+      // Sin esto se veían los partes de la orden anterior, o «sin actividad», hasta que contestaba.
+      set({ activity: [], activityStatus: 'cargando', activityOrder: orders.find((o) => o.id === orderId) ?? null });
+    } else if (activityStatus === 'error') {
+      set({ activityStatus: 'cargando' });
+    }
+    const peticion = ++ultimaActividad;
     try {
       const activity = await fetchOrderActivity(orderId);
-      set({ activity });
+      if (peticion === ultimaActividad) set({ activity, activityStatus: 'lista' });
     } catch (err) {
       console.error('Error loading activity:', err);
+      // Si ya se veían los partes, un fallo al refrescar no los quita.
+      if (peticion === ultimaActividad && get().activityStatus === 'cargando') set({ activityStatus: 'error' });
     }
+  },
+
+  closeOrderActivity: () => {
+    ultimaActividad++;
+    set({ activity: [], activityOrder: null, activityStatus: 'lista' });
+  },
+
+  changeBlock: async (block, reason, cambios) => {
+    const data = { version: block.version, reason };
+    const orderId = get().activityOrder?.id;
+    let problema: string | null = null;
+    try {
+      const { order } = await (cambios ? correctBlock(block.id, { ...data, ...cambios }) : voidBlock(block.id, data));
+      const alDia = <T extends Order | null>(o: T): T => (o?.id === order.id ? { ...o, ...order } : o);
+      set({ orders: get().orders.map(alDia), activityOrder: alDia(get().activityOrder) });
+    } catch (err) {
+      problema = err instanceof Error ? err.message : 'No se ha podido guardar el cambio. Inténtalo de nuevo.';
+    }
+    // También si se ha rechazado: lo normal es que otra persona lo haya cambiado y haya que verlo.
+    await Promise.all([get().loadOrders(), orderId && get().loadOrderActivity(orderId)]);
+    return problema;
   },
 
   addOrder: async (data) => {
@@ -209,6 +260,8 @@ export const useSupervisorStore = create<SupervisorState>((set, get) => ({
     pollingInterval = setInterval(() => {
       void get().loadOrders();
       void get().loadWorkstationStatus();
+      const abierta = get().activityOrder;
+      if (abierta) void get().loadOrderActivity(abierta.id);
     }, 10000);
   },
 

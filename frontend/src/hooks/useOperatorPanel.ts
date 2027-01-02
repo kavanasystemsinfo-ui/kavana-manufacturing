@@ -1,9 +1,12 @@
-import { useEffect, useState } from 'react';
-import { useHmiStore, triggerSyncEngine, ponerAlDia } from '../store/hmi-store.js';
+import { useCallback, useEffect, useState } from 'react';
+import { useHmiStore, triggerSyncEngine, ponerAlDia, type ParteDeProduccion } from '../store/hmi-store.js';
 import { mapCustomFieldsToUI } from '../utils/customFieldsMapper.js';
 import { toHHMM } from '../utils/quick-block.js';
 import { tramoDelParte } from '../utils/tramo-parte.js';
-import { minutosDescontados } from '../utils/paradas.js';
+import { minutosDescontados, trozosDeProduccion } from '../utils/paradas.js';
+import { motivosDeDuda } from '../utils/parte-dudoso.js';
+import { udsPorEnviar } from '../utils/order-summary.js';
+import type { ParteEnDuda } from '../components/operator/AvisoParte.js';
 import { buildPayload } from '../utils/custom-field-values.js';
 import {
   useStartTime,
@@ -79,6 +82,10 @@ export interface OperatorPanelState {
   calculateShiftKPI: (blocks: any[]) => ShiftKPI;
   // Handlers
   handleRegisterBlock: (e: React.FormEvent) => Promise<void>;
+  /** Parte raro a la espera de que el operario diga si es correcto; null si no hay ninguno. */
+  parteEnDuda: ParteEnDuda | null;
+  revisarParte: () => void;
+  confirmarParte: () => void;
   handleSaveCustomFields: () => Promise<boolean | undefined>;
   // Derived
   schemaFields: any[];
@@ -134,6 +141,7 @@ export function useOperatorPanel(): OperatorPanelState {
   const [errorMsg, setErrorMsg] = useState('');
   const [editingCustomFields, setEditingCustomFields] = useState<Record<string, any>>({});
   const [isSavingCustomFields, setIsSavingCustomFields] = useState(false);
+  const [parteEnDuda, setParteEnDuda] = useState<(ParteDeProduccion & ParteEnDuda) | null>(null);
 
   useEffect(() => {
     void hmi.loadOperatorContext();
@@ -189,9 +197,35 @@ export function useOperatorPanel(): OperatorPanelState {
     const tramo = tramoDelParte(startTime, endTime);
     if (!tramo) { setErrorMsg('La hora de fin todavía no ha llegado. Revisa las horas.'); return; }
     if (!producedQuantity || Number(producedQuantity) < 0) { setErrorMsg('Indica cuántas piezas buenas has hecho en este bloque.'); return; }
+    const parte: ParteDeProduccion = { ...tramo, buenas: Number(producedQuantity), defectos: Number(defectQuantity), observaciones: observations.trim() || null };
+    const motivos = motivosDeDuda({ ...parte, produciendoMs: tiempoProduciendo(tramo) }, ordenConocida());
+    if (motivos.length > 0) { setParteEnDuda({ ...parte, motivos }); return; }
+    await registrar(parte);
+  };
+
+  /** Lo que se sabe de la orden abierta: la lista trae el objetivo del producto y si el puesto cuenta; la orden, las cifras al día. */
+  const ordenConocida = () => {
+    const { availableOrders, selectedOrder, activeOrder, cola, orderId } = useHmiStore.getState();
+    const enLista = availableOrders.find((o) => o.id === orderId);
+    return { ...selectedOrder, ...enLista, ...activeOrder, porEnviar: udsPorEnviar(cola, orderId) };
+  };
+
+  /** Lo mismo que se va a guardar: el tramo sin las paradas que caigan dentro. */
+  const tiempoProduciendo = (tramo: { inicio: Date; fin: Date }) =>
+    trozosDeProduccion(tramo, hmi.ownBlocks, hmi.openStop).reduce((suma, [desde, hasta]) => suma + (hasta - desde), 0);
+
+  const revisarParte = useCallback(() => setParteEnDuda(null), []);
+  // Se registra lo que se enseñó en la ventana, con sus horas, aunque se haya tardado en contestar.
+  const confirmarParte = () => {
+    if (!parteEnDuda) return;
+    setParteEnDuda(null);
+    void registrar(parteEnDuda);
+  };
+
+  const registrar = async (parte: ParteDeProduccion) => {
     let problema: string | null;
     try {
-      problema = await hmi.registerProduction({ ...tramo, buenas: Number(producedQuantity), defectos: Number(defectQuantity), observaciones: observations.trim() || null });
+      problema = await hmi.registerProduction(parte);
     } catch {
       problema = 'No se ha podido guardar el parte en este dispositivo. Vuelve a intentarlo.';
     }
@@ -199,11 +233,11 @@ export function useOperatorPanel(): OperatorPanelState {
 
     // Guardar último bloque para "Repetir"
     setLastBlock({
-      startTime,
-      endTime,
-      producedQuantity: Number(producedQuantity),
-      defectQuantity: Number(defectQuantity),
-      observations: observations.trim(),
+      startTime: toHHMM(parte.inicio),
+      endTime: toHHMM(parte.fin),
+      producedQuantity: parte.buenas,
+      defectQuantity: parte.defectos,
+      observations: parte.observaciones ?? '',
     });
     
     setStartTime(''); setEndTime(''); setProducedQuantity(''); setDefectQuantity('0'); setObservations('');
@@ -274,6 +308,7 @@ export function useOperatorPanel(): OperatorPanelState {
     editingCustomFields, setEditingCustomFields,
     isSavingCustomFields,
     handleRegisterBlock, handleSaveCustomFields,
+    parteEnDuda, revisarParte, confirmarParte,
     schemaFields, customFields, filteredOrders, activeOrderCustomFields, stopMinutesInForm,
     // New
     lastBlock,
