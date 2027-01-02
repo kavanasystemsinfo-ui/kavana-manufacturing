@@ -14,6 +14,7 @@ import { LandingPage } from './LandingPage.js';
 import { getSubdomain, getTenantFromUrl } from './utils/subdomain.js';
 import { MobilePhotoUpload } from './pages/MobilePhotoUpload.js';
 import { ManufacturingLanding } from './components/ManufacturingLanding.js';
+import { SesionDemo } from './components/SesionDemo.js';
 import { OfflineBanner } from './components/ui/OfflineBanner.js';
 import { getInitialAuth, type AuthState } from './utils/sesion-inicial.js';
 
@@ -81,7 +82,7 @@ export function AppRoutes() {
     if (!auth || auth.tenantId !== urlTenant) {
       return <TenantLogin subdomain={subdomain} onLogin={handleLogin} />;
     }
-    return <PanelDelRol role={auth.role} />;
+    return <SesionDemo token={auth.token}><PanelDelRol role={auth.role} /></SesionDemo>;
   }
 
   // URL-based tenant access (e.g., /megalux)
@@ -89,7 +90,7 @@ export function AppRoutes() {
     if (!auth) {
       return <TenantLogin subdomain={urlTenant} onLogin={handleLogin} />;
     }
-    return <PanelDelRol role={auth.role} />;
+    return <SesionDemo token={auth.token}><PanelDelRol role={auth.role} /></SesionDemo>;
   }
 
   // Default: show login
@@ -100,21 +101,21 @@ export function AppRoutes() {
   // Authenticated routes (no tenant context — direct access)
   if (path.startsWith('/admin')) {
     return (
-      <>
+      <SesionDemo token={auth.token}>
         {theme === 'classic' ? <ClassicAdminPanel /> : <AdminPanel />}
-      </>
+      </SesionDemo>
     );
   }
 
   if (path.startsWith('/supervisor')) {
     return (
-      <>
+      <SesionDemo token={auth.token}>
         {theme === 'classic' ? <ClassicSupervisorPanel /> : <SupervisorPanel />}
-      </>
+      </SesionDemo>
     );
   }
 
-  return <PanelDelRol role={auth.role} />;
+  return <SesionDemo token={auth.token}><PanelDelRol role={auth.role} /></SesionDemo>;
 }
 
 /**

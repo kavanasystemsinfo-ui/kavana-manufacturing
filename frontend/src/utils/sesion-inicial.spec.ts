@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { getInitialAuth } from './sesion-inicial.js';
+import { copiaCaducadaAlAbrir } from './demo-copia.js';
 
 function sesion(role: string, tenantId: number, dura = 3600): void {
   const payload = btoa(JSON.stringify({ sub: 'u1', role, tenant_id: tenantId, exp: Date.now() / 1000 + dura }));
@@ -30,6 +31,23 @@ describe('getInitialAuth: sesión guardada y enlaces ?demo=', () => {
     window.history.replaceState({}, '', url);
     sesion('operario', planta);
     expect(getInitialAuth()).toMatchObject({ role: 'operario' });
+  });
+
+  it('en una copia de la demo, el enlace también cambia de papel y conserva el pase', () => {
+    window.history.replaceState({}, '', '/?demo=supervisor');
+    sesion('operario', 1_000_000_007);
+    localStorage.setItem('kavana_demo_pase', 'p.s');
+    expect(getInitialAuth()).toBeNull();
+    expect(localStorage.getItem('kavana_demo_pase')).toBe('p.s');
+  });
+
+  it('solo avisa de copia caducada si la sesión muerta era de una copia', () => {
+    sesion('operario', 7, -10);
+    getInitialAuth();
+    expect(copiaCaducadaAlAbrir()).toBe(false);
+    sesion('operario', 1_000_000_007, -10);
+    expect(getInitialAuth()).toBeNull();
+    expect(copiaCaducadaAlAbrir()).toBe(true);
   });
 
   it('un token caducado no da sesión', () => {

@@ -74,6 +74,7 @@ const RESUMENES: Readonly<Record<string, string>> = {
   // auth
   'auth.login': 'Inicia sesión con usuario y contraseña del tenant por defecto',
   'auth.loginByTenant': 'Inicia sesión indicando el tenant por subdominio',
+  'auth.demoLogin': 'Entra en la demo con un papel, en una copia temporal propia de la planta',
   'auth.getTenant': 'Resuelve el tenant por subdominio (login por QR/enlace)',
   // health
   'health.health': 'Healthcheck del servicio',
@@ -233,6 +234,14 @@ const LITERAL_BODIES: Readonly<Record<string, object>> = {
       password: { type: 'string' },
     },
     required: ['subdomain', 'username', 'password'],
+  },
+  'POST /auth/demo-login': {
+    type: 'object',
+    properties: {
+      role: { type: 'string', enum: ['operario', 'supervisor', 'administrador'] },
+      pase: { type: 'string', description: 'El `demo.pase` de la entrada anterior, para volver a la misma copia' },
+    },
+    required: ['role'],
   },
   // materials: sin zod (data: any). Contrato observado del frontend; el
   // ADR-011 deja pendiente el zod y con él la migración a BODY_SCHEMAS.

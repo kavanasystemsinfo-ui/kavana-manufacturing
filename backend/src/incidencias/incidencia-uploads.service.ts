@@ -51,7 +51,9 @@ export class IncidenciaUploadsService {
     const res = await tenantQuery(
       postgresPool,
       `INSERT INTO incidencia_uploads (tenant_id, session_id, created_by, status, expires_at)
-       VALUES ($1, gen_random_uuid(), $2, 'pending', NOW() + ($3 || ' minutes')::interval)
+       VALUES ($1, gen_random_uuid(), $2, 'pending',
+               -- En una copia de la demo, la sesión no dura más que la copia.
+               LEAST(NOW() + ($3 || ' minutes')::interval, (SELECT demo_copy_expires_at FROM tenants WHERE id = $1)))
        RETURNING session_id::text, expires_at`,
       [tenantId, userId, SESSION_TTL_MINUTES]
     );

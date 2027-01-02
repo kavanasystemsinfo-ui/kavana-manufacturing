@@ -31,9 +31,10 @@ export class AiAdvisorService {
 
   constructor(private readonly oeeService: OeeService) {}
 
-  private getCacheKey(question: string, contextFilter?: { order_id?: string; workstation_id?: string; model_id?: string }): string {
+  /** Con la planta dentro: la misma pregunta en otra planta tiene otra respuesta. */
+  private getCacheKey(tenantId: bigint, question: string, contextFilter?: { order_id?: string; workstation_id?: string; model_id?: string }): string {
     const filterKey = contextFilter ? JSON.stringify(contextFilter) : '';
-    return `${question.toLowerCase().trim()}|${filterKey}`;
+    return `${tenantId}|${question.toLowerCase().trim()}|${filterKey}`;
   }
 
   async ask(question: string, contextFilter?: { order_id?: string; workstation_id?: string; model_id?: string }): Promise<{ answer: string; engine: string; contextVersion: ContextVersion }> {
@@ -41,7 +42,7 @@ export class AiAdvisorService {
     const startTime = Date.now();
 
     // Cache check: misma pregunta mismo contexto = respuesta en caché
-    const cacheKey = this.getCacheKey(question, contextFilter);
+    const cacheKey = this.getCacheKey(ctx.tenantId, question, contextFilter);
     const cached = this.cache.get(cacheKey);
     if (cached && (Date.now() - cached.cachedAt) < this.CACHE_TTL_MS) {
       this.logger.log(`AI advisor cache hit: ${question.slice(0, 50)}...`);

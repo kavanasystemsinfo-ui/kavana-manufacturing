@@ -56,6 +56,7 @@ export default defineConfig({
         // tests que no prueban el límite (3 flaky de 13 en la pasada del 29/09,
         // todos muriendo en el login). En producción el valor sigue siendo 10.
         LOGIN_MAX_ATTEMPTS: process.env.LOGIN_MAX_ATTEMPTS ?? '500',
+        DEMO_LOGIN_ENABLED: 'true',
       },
     },
     {

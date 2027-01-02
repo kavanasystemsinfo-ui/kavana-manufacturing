@@ -11,7 +11,7 @@ import type { TenantContext } from './tenant-context.interface.js';
 // el operario 1094 veía el panel de órdenes vacío). Ambos lados usan la MISMA
 // cadena: JWT_HMAC_SECRET → JWT_SECRET → fallback dev idéntico al del login.
 // Así el contrato login→guard funciona en cualquier configuración de Render.
-const JWT_HMAC_SECRET = process.env.JWT_HMAC_SECRET || process.env.JWT_SECRET || 'kavana-jwt-dev-secret-change-me';
+export const JWT_HMAC_SECRET = process.env.JWT_HMAC_SECRET || process.env.JWT_SECRET || 'kavana-jwt-dev-secret-change-me';
 if (!process.env.JWT_HMAC_SECRET && !process.env.JWT_SECRET) {
   if (process.env.NODE_ENV === 'production') throw new Error('JWT_HMAC_SECRET is required');
   console.warn('⚠ JWT_HMAC_SECRET not set — using dev fallback (not for production)');

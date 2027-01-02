@@ -55,3 +55,14 @@ jobs:
           else
             node scripts/simulate-manufacturing-demo.cjs
           fi
+
+      # Respaldo: la API ya las borra al entrar otro visitante. Aunque falle lo anterior.
+      - name: Borrar las copias caducadas de los visitantes
+        if: always()
+        env:
+          PGHOST: ${{ secrets.DEMO_PGHOST }}
+          PGUSER: ${{ secrets.DEMO_PGUSER }}
+          PGPASSWORD: ${{ secrets.DEMO_PGPASSWORD }}
+          PGDATABASE: kavana_mes
+          PGSSLMODE: require
+        run: node scripts/borrar-copias-demo.cjs

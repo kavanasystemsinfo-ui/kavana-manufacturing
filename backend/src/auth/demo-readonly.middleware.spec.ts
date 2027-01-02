@@ -136,11 +136,39 @@ describe('DemoReadOnlyMiddleware', () => {
   });
 
   it('en la demo solo se cambian los partes de las cuentas públicas; en una planta real, todos (T-231)', () => {
-    const demo = { tenantId: 100n, userId: 'u1', role: 'supervisor' as const };
+    const demo = { tenantId: 1_000_000_000n, userId: 'u1', role: 'supervisor' as const };
     expect(['1094', '047', 'admin'].map((u) => parteBloqueadoEnDemo(demo, u))).toEqual([false, false, false]);
     expect(['op08', 'op12', null].map((u) => parteBloqueadoEnDemo(demo, u))).toEqual([true, true, true]);
     expect(parteBloqueadoEnDemo({ ...demo, owner: true }, 'op08')).toBe(false);
     expect(parteBloqueadoEnDemo({ ...demo, tenantId: 7n }, 'op08')).toBe(false);
+  });
+
+  it('en la planta original no se cambia ningún parte, salvo la cuenta propia', () => {
+    const original = { tenantId: 100n, userId: 'u1', role: 'supervisor' as const };
+    expect(['1094', '047', 'admin', 'op08'].map((u) => parteBloqueadoEnDemo(original, u))).toEqual([true, true, true, true]);
+    expect(parteBloqueadoEnDemo({ ...original, owner: true }, '1094')).toBe(false);
+  });
+
+  it.each([
+    ['la original', 100n, false],
+    ['una copia', 1_000_000_000n, true],
+    ['la última copia posible', 2_147_483_647n, true],
+  ])('lo que un visitante puede hacer en %s', (_n, tenantId, puede) => {
+    vi.spyOn(storage, 'getTenantContext').mockReturnValue({ tenantId, userId: 'u1', role: 'tenant_admin' });
+    const pasa = (metodo: string, ruta: string, body?: unknown) => {
+      const seguir = vi.fn();
+      middleware.use(makeReq(metodo, ruta, body), makeRes(), seguir);
+      return seguir.mock.calls.length === 1;
+    };
+    expect(pasa('GET', '/api/v1/orders')).toBe(true);
+    expect(pasa('POST', '/api/v1/orders')).toBe(puede);
+    expect(pasa('POST', '/api/v1/production/time-logs/sync')).toBe(puede);
+    expect(pasa('PUT', `/api/v1/orders/${UUID}`, { status: 'completed' })).toBe(puede);
+    expect(pasa('PATCH', `/api/v1/production/time-logs/${UUID}`, { version: 1, reason: 'x' })).toBe(puede);
+    // Lo que ya estaba cerrado en la demo lo sigue estando también en la copia.
+    expect(pasa('DELETE', `/api/v1/orders/${UUID}`)).toBe(false);
+    expect(pasa('POST', '/api/v1/workstations')).toBe(false);
+    expect(pasa('PUT', `/api/v1/users/${UUID}`)).toBe(false);
   });
 
   it('por la puerta del estado no se cuela ningún otro campo (T-201)', () => {

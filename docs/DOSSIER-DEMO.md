@@ -40,8 +40,9 @@ sabe usar, pero con una interfaz que un operario de planta entiende sin manual.
 - **Se puede vender por planta**: el coste por planta es marginal (una fila en
   `tenants` y un subdominio), no una instalación por cliente.
 - **Demo pública con datos vivos**: la fábrica demo se regenera cada madrugada a
-  las 06:00 UTC (partes y órdenes del día), cierra las órdenes que quedaron
-  abiertas de días anteriores y caduca a las 24 horas lo que crea un visitante.
+  las 06:00 UTC (partes y órdenes del día) y cierra las órdenes que quedaron
+  abiertas de días anteriores. Cada visitante entra en su propia copia de la
+  planta, que nadie más ve y que se borra sola a las 2 horas.
   La demo nunca enseña una pantalla vacía ni un histórico muerto.
 
 ### Ingeniería
@@ -51,11 +52,11 @@ sabe usar, pero con una interfaz que un operario de planta entiende sin manual.
   tamaño de imágenes Docker, build).
 - **Despliegue automático**: push a `main` → Render (API) y Vercel (web), con
   verificación de salud después.
-- **La demo se defiende sola**: en el tenant público el borrado está bloqueado
-  (403) y solo se permite cambiar el estado de órdenes e incidencias y corregir
-  los partes que registran las cuentas públicas, así que un
-  visitante no puede dejar la demo sin datos. Verificado con un script
-  (`scripts/verificar_blindaje_demo.py`, 10 comprobaciones).
+- **La demo se defiende sola**: la planta original es de solo lectura para
+  cualquier visitante. En su copia, el borrado está bloqueado (403) y solo se
+  permite cambiar el estado de órdenes e incidencias y corregir los partes que
+  registran las cuentas públicas. Verificado con un script
+  (`scripts/verificar_blindaje_demo.py`, 11 comprobaciones).
 
 ## 3. Guion de demo (5 minutos)
 
@@ -70,8 +71,8 @@ sabe usar, pero con una interfaz que un operario de planta entiende sin manual.
 4. **El OEE (1 min).** Abrir OEE del día y enseñar de dónde sale cada número
    (partes reales del turno, no una estimación).
 5. **Plataforma (30 s).** El wizard de alta: crear planta, módulos y admin en
-   tres pasos. Cerrar con que la demo se limpia sola cada madrugada y que el
-   visitante no puede romperla.
+   tres pasos. Cerrar con que cada visitante trabaja en su copia, que se borra
+   sola a las 2 horas, y que no puede romper la demo.
 
 ## 4. Guion de vídeo (3 minutos)
 
@@ -86,7 +87,7 @@ El orden es el del guion de arriba, pero recortado:
    una tarjeta y recargar para que se vea que el cambio queda.
 4. **1:45 a 2:30.** OEE del día: abrir el número y el detalle de dónde sale.
 5. **2:30 a 3:00.** Plataforma: el wizard de alta creando planta y
-   administrador, y de cierre: la demo se limpia sola cada madrugada.
+   administrador, y de cierre: cada visita tiene su copia y se borra sola.
 
 Lo que no debe salir en el vídeo: la consola del navegador, la pantalla de login
 con credenciales escritas y cualquier promesa que no esté en este dossier.

@@ -1,5 +1,6 @@
 import { Injectable, UnauthorizedException, HttpException } from '@nestjs/common';
 import { postgresPool } from '../db/postgres.provider.js';
+import { entrarEnDemo, PLANTA_DEMO_ORIGINAL } from './demo-copias.js';
 import { createHash, createHmac, randomBytes, timingSafeEqual, scryptSync } from 'node:crypto';
 
 // El guard (jwt.service.ts) verifica con JWT_HMAC_SECRET. El login DEBE firmar
@@ -19,9 +20,8 @@ const DEMO_LOGIN_USERS: Record<string, string> = {
   supervisor: '047',
   administrador: 'admin',
 };
-const DEMO_TENANT_ID = 100;
 
-/** TTL del token emitido por /auth/demo-login: 2 h (la demo es para probar, no para usar). */
+/** Lo que dura la sesión en la planta original. En una copia, lo que le quede a la copia. */
 const DEMO_TOKEN_TTL_SECONDS = 2 * 60 * 60;
 
 /** Lo que devuelve el login. El puesto va en la respuesta para que el panel del
@@ -34,6 +34,11 @@ interface LoginResult {
   tenantName: string;
   default_workstation_id: string | null;
   workstation_name: string | null;
+}
+
+export interface DemoLoginResult extends LoginResult {
+  /** El pase para volver a la copia propia; null si ha entrado en la original, de solo lectura. */
+  demo: { pase: string | null };
 }
 
 /** El login ocurre antes de saber de qué planta es quien entra, así que no puede
@@ -192,7 +197,7 @@ export class AuthLoginService {
     if (!this.verifyPassword(password, ownerHash)) return 'fail';
     const r = await postgresPool.query(`${CONSULTA_LOGIN_POR_PLANTA} LIMIT 1`, ['demo', DEMO_LOGIN_USERS.administrador]);
     const user = r.rows[0];
-    if (!user || Number(user.tenant_id) !== DEMO_TENANT_ID) return 'fail';
+    if (!user || Number(user.tenant_id) !== PLANTA_DEMO_ORIGINAL) return 'fail';
     return {
       token: this.generateToken(Number(user.tenant_id), user.id, 'tenant_admin', true),
       tenantId: String(user.tenant_id),
@@ -211,9 +216,9 @@ export class AuthLoginService {
     return { id: String(row.id), name: row.name, status: row.status };
   }
 
-  /** Demo login por rol — solo si DEMO_LOGIN_ENABLED === "true". Devuelve la misma
-   * estructura LoginResult que el login normal, usando usuarios demo ya sembrados. */
-  async demoLogin(role: string): Promise<LoginResult> {
+  /** Demo login por rol — solo si DEMO_LOGIN_ENABLED === "true". Cada visitante entra en
+   * su copia temporal de la planta demo; `pase` es lo que su navegador guardó la vez anterior. */
+  async demoLogin(role: string, pase?: unknown): Promise<DemoLoginResult> {
     if (process.env.DEMO_LOGIN_ENABLED !== 'true') {
       throw new HttpException('Not found', 404);
     }
@@ -221,15 +226,14 @@ export class AuthLoginService {
       throw new HttpException('Rol no permitido para demo', 400);
     }
 
-    // Mismo lookup que el login normal, fijado a la planta demo.
-    const r = await postgresPool.query(`${CONSULTA_LOGIN_POR_PLANTA} LIMIT 1`, ['demo', DEMO_LOGIN_USERS[role]]);
-    const user = r.rows[0];
-    if (!user || Number(user.tenant_id) !== DEMO_TENANT_ID) {
+    const entrada = await entrarEnDemo(DEMO_LOGIN_USERS[role], pase);
+    if (!entrada) {
       throw new HttpException('Usuario demo no encontrado para ese rol', 400);
     }
-    // Sesión corta de demo: 2 h para probar la plataforma sin que el token quede
-    // vivo toda la jornada en un navegador de planta.
-    const token = this.generateToken(Number(user.tenant_id), user.id, user.role, false, DEMO_TOKEN_TTL_SECONDS);
+    const user = entrada.usuario;
+    // El token muere con la copia, aunque se haya vuelto a entrar a mitad.
+    const ttl = user.caduca ? Math.floor((user.caduca.getTime() - Date.now()) / 1000) : DEMO_TOKEN_TTL_SECONDS;
+    const token = this.generateToken(Number(user.tenant_id), user.id, user.role, false, ttl);
 
     return {
       token,
@@ -239,6 +243,7 @@ export class AuthLoginService {
       tenantName: user.tenant_name,
       default_workstation_id: user.default_workstation_id ?? null,
       workstation_name: user.workstation_name ?? null,
+      demo: { pase: entrada.pase },
     };
   }
 

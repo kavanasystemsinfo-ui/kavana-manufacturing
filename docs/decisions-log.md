@@ -4,6 +4,23 @@ Este registro documenta las decisiones técnicas clave del proyecto, mostrando l
 
 ---
 
+## 2027-01-02 | Una copia de la demo para cada visitante (T-232)
+
+**Decisión:** Cada visitante entra en una planta temporal copiada de la 100, aislada y borrada a las 2 horas. La original pasa a ser de solo lectura para todos menos la cuenta propia.
+
+**Contexto:** Los botones de la demo daban a todos las mismas tres cuentas en la misma planta: cada uno veía las pruebas de los demás y las dejaba en la base hasta el día siguiente.
+
+**Alternativas consideradas:**
+- Guardar lo del visitante solo en su navegador → Descartada: habría que rehacer allí la lógica del servidor.
+- Borrar al cerrar el navegador → Descartada: el aviso de cierre no es fiable.
+- Copiar solo los últimos 14 días → Descartada tras medirlo: ahorra medio segundo y las órdenes viejas enseñarían totales sin sus partes.
+- Conservar los identificadores en las tablas cuya clave incluye la planta → Descartada: `workstations.tooling_id` apunta a `toolings(id)` sin planta y la auditoría cruza usuarios solo por `id`, así que se mezclarían copias.
+- Copiar desde el servidor de la aplicación → Descartada: `kavana_app` no podrá leer una planta y escribir en otra (ADR-012). Lo hacen funciones `SECURITY DEFINER` con la planta de origen fija.
+
+**De paso:** la respuesta guardada del asistente no distinguía de qué planta era, y un visitante podía recibir la de otro. Ahora sí.
+
+---
+
 ## 2027-01-02 | Corregir y anular partes (T-231)
 
 **Decisión:** La tablet avisa de un parte raro, sin prohibirlo, y el supervisor puede corregirlo o anularlo dejando historial. Al anular, el parte se borra de `production_work_blocks` y su copia completa pasa a `work_block_changes`.

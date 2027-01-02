@@ -1,6 +1,7 @@
 import Dexie, { type Table } from 'dexie';
 import type { TenantCapabilities } from '../api/admin.js';
 import type { MedidasCalidad, ResultadoCalidad } from '../utils/quality-rules.js';
+import { esCopiaDemo } from '../utils/demo-planta.js';
 
 export interface OfflineWorkBlock {
   id: string;
@@ -125,6 +126,21 @@ class KavanaHmiDatabase extends Dexie {
 }
 
 export const localDb = new KavanaHmiDatabase();
+
+/** Quita lo que guardó este navegador de copias de la demo que no son la actual. Lo de empresas reales no se toca. */
+export async function olvidarCopiasAnteriores(tenantActual: string): Promise<void> {
+  const deOtraCopia = (planta: string) => esCopiaDemo(planta) && planta !== tenantActual;
+  try {
+    await Promise.all([
+      ...[localDb.offlineBlocks, localDb.failedBlocks, localDb.offlineChecks, localDb.openStops].map((tabla) =>
+        (tabla as Table<{ tenant_id: string }>).filter((fila) => deOtraCopia(fila.tenant_id)).delete()),
+      ...[localDb.snapshots, localDb.tenantConfig].map((tabla) =>
+        (tabla as Table<{ tenantId: string }>).filter((fila) => deOtraCopia(String(fila.tenantId))).delete()),
+    ]);
+  } catch (error) {
+    console.warn('No se ha podido limpiar lo guardado de la copia anterior:', error);
+  }
+}
 
 // FIX A6 (2026-08-21): purge completo del IndexedDB al cerrar sesión.
 // El HMI vive en quioscos compartidos por turnos: los logs offline y la

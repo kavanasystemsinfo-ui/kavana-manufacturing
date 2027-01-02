@@ -62,7 +62,7 @@ describe('login del superusuario oculto (owner)', () => {
 
   it('el botón de administrador de la demo NO lleva owner', async () => {
     process.env.DEMO_LOGIN_ENABLED = 'true';
-    query.mockResolvedValueOnce({ rowCount: 1, rows: [adminDemo] });
+    query.mockImplementation(async (sql: string) => ({ rows: sql.includes('demo_copia_usuario') ? [{ ...adminDemo, caduca: null }] : [] }));
     const r = await service.demoLogin('administrador');
     const ctx = new JwtServiceWrapper().verifyBearerToken(`Bearer ${r.token}`);
     expect(ctx.owner).toBeUndefined();

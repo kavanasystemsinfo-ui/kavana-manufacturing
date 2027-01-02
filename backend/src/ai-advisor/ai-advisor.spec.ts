@@ -87,4 +87,19 @@ describe('AiAdvisorService', () => {
     expect(result.engine).toBe('offline');
     expect(result.contextVersion.orderCount).toBe(1);
   });
+
+  it('la respuesta guardada de una planta no se sirve en otra', async () => {
+    (tenantQueryModule.tenantQuery as any).mockResolvedValue({ rows: [] });
+    const llm = vi.spyOn(service as any, 'callLLM').mockResolvedValueOnce('de la primera').mockResolvedValueOnce('de la segunda');
+    const pregunta = '¿cómo va la producción?';
+    const desde = (tenantId: bigint) => {
+      vi.spyOn(tenantContext, 'getTenantContext').mockReturnValue({ tenantId, userId: 'u', role: 'supervisor' });
+      return service.ask(pregunta);
+    };
+
+    expect((await desde(1_000_000_000n)).answer).toBe('de la primera');
+    expect((await desde(1_000_000_001n)).answer).toBe('de la segunda');
+    expect((await desde(1_000_000_000n)).answer).toBe('de la primera');
+    expect(llm).toHaveBeenCalledTimes(2);
+  });
 });

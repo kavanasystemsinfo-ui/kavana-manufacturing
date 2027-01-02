@@ -4,6 +4,7 @@ import { ThemeToggle } from './components/ThemeToggle.js';
 import { AccesoDemo, DEMO_ROLES, type DemoRoleKey } from './components/AccesoDemo.js';
 import { DemoWakeNotice } from './components/DemoWakeNotice.js';
 import { AiAdvisorFab } from './components/AiAdvisorFab.js';
+import { entrarEnDemo } from './utils/demo-copia.js';
 
 interface TenantLoginProps {
   subdomain: string;
@@ -68,44 +69,9 @@ export function TenantLogin({ subdomain, onLogin }: TenantLoginProps) {
     setDemoLoggingIn(role);
 
     try {
-      const res = await fetch('/api/v1/auth/demo-login', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ role }),
-      });
-
-      if (!res.ok) {
-        if (res.status === 404) {
-          throw new Error('Acceso demo desactivado. Contacta con el administrador.');
-        }
-        if (res.status === 400) {
-          throw new Error('Rol no permitido para demo.');
-        }
-        if (res.status === 429) {
-          throw new Error('Demasiados intentos. Espera un momento.');
-        }
-        const err = await res.json();
-        throw new Error(err.message || 'No se pudo entrar en la demo. Vuelve a intentarlo en un momento.');
-      }
-
-      const data = await res.json();
-      localStorage.setItem('kavana_dev_token', data.token);
-      localStorage.setItem('kavana_tenant_id', data.tenantId);
-      localStorage.setItem('kavana_user_id', data.userId);
-      localStorage.setItem('kavana_role', data.role);
-      localStorage.setItem('kavana_tenant_name', data.tenantName);
-      if (data.workstation_name) {
-        localStorage.setItem('kavana_workstation_name', data.workstation_name);
-      } else {
-        localStorage.removeItem('kavana_workstation_name');
-      }
-      onLogin(data.token, data.tenantId, data.userId, data.role, data.tenantName, data.workstation_name ?? null);
+      await entrarEnDemo(role);
     } catch (e) {
-      setDemoError(
-        e instanceof TypeError
-          ? 'No se pudo conectar con el servidor. Espera un minuto y vuelve a intentarlo.'
-          : e instanceof Error ? e.message : String(e),
-      );
+      setDemoError(e instanceof Error ? e.message : String(e));
     } finally {
       setDemoLoggingIn(null);
     }

@@ -253,6 +253,25 @@ async function seedE2eData(client) {
   return { workstationId, orderId };
 }
 
+/** La planta 100, de la que salen las copias de los botones de la demo. Solo lo justo para entrar con los tres papeles. */
+async function seedPlantaDemo(client) {
+  await client.query(
+    `INSERT INTO tenants (id, name, status, feature_matrix) SELECT 100, 'Planta demo E2E', 'active', feature_matrix FROM tenants WHERE id = 1
+      ON CONFLICT (id) DO NOTHING`);
+  await client.query(
+    `INSERT INTO workstations (tenant_id, code, name) SELECT 100, 'DEMO-WS', 'Puesto demo'
+      WHERE NOT EXISTS (SELECT 1 FROM workstations WHERE tenant_id = 100 AND code = 'DEMO-WS')`);
+  await client.query(
+    `INSERT INTO manufacturing_models (tenant_id, name) SELECT 100, 'Modelo demo'
+      WHERE NOT EXISTS (SELECT 1 FROM manufacturing_models WHERE tenant_id = 100 AND name = 'Modelo demo')`);
+  for (const [usuario, rol] of [['1094', 'operario'], ['047', 'supervisor'], ['admin', 'tenant_admin']]) {
+    await client.query(
+      `INSERT INTO users (tenant_id, username, password_hash, role, default_workstation_id)
+       SELECT 100, $1::text, 'sin-contrasena', $2, id FROM workstations
+        WHERE tenant_id = 100 AND code = 'DEMO-WS' AND NOT EXISTS (SELECT 1 FROM users WHERE tenant_id = 100 AND username = $1::text)`, [usuario, rol]);
+  }
+}
+
 export async function setupE2eDatabase(databaseUrl = process.env.DATABASE_URL) {
   if (!databaseUrl) {
     throw new Error('Falta DATABASE_URL: el E2E necesita una base de datos propia, no la de producción.');
@@ -264,6 +283,7 @@ export async function setupE2eDatabase(databaseUrl = process.env.DATABASE_URL) {
     await applyGrants(client);
     await applySeed(client);
     const ids = await seedE2eData(client);
+    await seedPlantaDemo(client);
     const { rows } = await client.query(
       `SELECT o.code, o.quantity, o.produced_quantity, o.status, w.code AS workstation
          FROM orders o JOIN workstations w ON w.tenant_id = o.tenant_id AND w.id = o.workstation_id

@@ -61,9 +61,9 @@ export class AuthLoginController {
   }
 
   @Post('demo-login')
-  async demoLogin(@Body() body: { role: string }, @Req() req: Request) {
+  async demoLogin(@Body() body: { role: string; pase?: unknown }, @Req() req: Request) {
     enforceDemoLoginRateLimit(req);
-    return this.authLoginService.demoLogin(body.role);
+    return this.authLoginService.demoLogin(body.role, body.pase);
   }
 
   @Get('tenant/:subdomain')

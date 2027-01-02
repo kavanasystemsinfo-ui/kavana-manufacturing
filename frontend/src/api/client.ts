@@ -1,3 +1,5 @@
+import { SESION_RECHAZADA } from '../utils/demo-planta.js';
+
 const API_TIMEOUT_MS = 15000;
 
 /** Lee el token guardado; sin sesión devuelve null (nunca un token falso). */
@@ -46,6 +48,7 @@ export async function callApiWithTimeout<T>(url: string, options: RequestInit = 
     });
 
     if (response.status === 401) {
+      window.dispatchEvent?.(new Event(SESION_RECHAZADA));
       throw new SesionCaducadaError();
     }
 

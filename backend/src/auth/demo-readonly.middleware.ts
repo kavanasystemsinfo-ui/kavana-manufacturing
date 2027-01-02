@@ -20,14 +20,18 @@ import { getTenantContext } from './tenant-context.storage.js';
 //   - Corregir y anular partes (T-231): esta puerta deja pasar las dos rutas, y el
 //     servicio comprueba de quién es el parte (parteBloqueadoEnDemo). Solo valen los de
 //     las cuentas públicas: mover las horas de uno del simulador haría fallar su cron.
-// Un movimiento de estado sí queda guardado, así que el visitante siguiente ve
-// la fábrica en el punto donde la dejó el anterior. Se asume: es una demo, y lo
-// que se rompe por no poder mover nada es la demostración entera.
-// Empresas reales (tenant != 1 && tenant != 100) no se ven afectadas.
+// Cada visitante trabaja en su copia temporal de la planta (migración 050), y estas reglas
+// valen dentro de ella. La planta original, la 100, es de solo lectura para cualquiera que
+// no sea la cuenta propia, entre por donde entre.
+// Las empresas reales no se ven afectadas.
 // Cuenta propia (2026-11-11, decisión de Jorge): la sesión de superusuario oculto
 // (token con owner=true, que solo emite el login con las credenciales del dueño)
 // queda fuera del blindaje y puede borrar y editar en la demo.
-const DEMO_TENANT_IDS = new Set([1n, 100n]);
+const PLANTA_ORIGINAL = 100n;
+const DEMO_TENANT_IDS = new Set([1n, PLANTA_ORIGINAL]);
+/** Las copias van de aquí en adelante y nadie más: lo obliga `tenants_demo_copy_check`. */
+const PRIMERA_COPIA = 1_000_000_000n;
+const LECTURA = new Set(['GET', 'HEAD', 'OPTIONS']);
 const BLOCKED_METHODS = new Set(['DELETE']);
 const STATE_CHANGE_METHODS = new Set(['PUT', 'PATCH']);
 const STATE_CHANGE_PATHS = /\/(orders|incidencias)\/[0-9a-fA-F-]{36}\/?$/;
@@ -43,20 +47,33 @@ export const PARTE_DE_DEMO_MSG =
 
 /** ¿Está esta sesión dentro del blindaje de la demo? La cuenta propia queda fuera. */
 export function enDemoBlindada(context: TenantContext): boolean {
-  return DEMO_TENANT_IDS.has(context.tenantId) && context.owner !== true;
+  return (DEMO_TENANT_IDS.has(context.tenantId) || context.tenantId >= PRIMERA_COPIA) && context.owner !== true;
 }
 
-/** En la demo solo se corrigen y anulan los partes de las cuentas públicas. */
+/** La planta de la que salen las copias: un visitante la mira, pero no escribe en ella. */
+function enDemoOriginal(context: TenantContext): boolean {
+  return context.tenantId === PLANTA_ORIGINAL && context.owner !== true;
+}
+
+/** En la demo solo se corrigen y anulan los partes de las cuentas públicas; en la original, ninguno. */
 export function parteBloqueadoEnDemo(context: TenantContext, operario: string | null): boolean {
-  return enDemoBlindada(context) && !CUENTAS_PUBLICAS.has(operario ?? '');
+  return enDemoOriginal(context) || (enDemoBlindada(context) && !CUENTAS_PUBLICAS.has(operario ?? ''));
 }
-
 
 @Injectable()
 export class DemoReadOnlyMiddleware implements NestMiddleware {
   use(request: Request, response: Response, next: NextFunction): void {
     try {
-      if (enDemoBlindada(getTenantContext()) && this.isBlocked(request)) {
+      const context = getTenantContext();
+      if (enDemoOriginal(context) && !LECTURA.has(request.method.toUpperCase())) {
+        response.status(403).json({
+          statusCode: 403,
+          message:
+            'Demo de solo lectura: estás en la planta original y aquí no se puede cambiar nada. Para probar, entra con uno de los botones de la demo y tendrás tu propia copia.',
+        });
+        return;
+      }
+      if (enDemoBlindada(context) && this.isBlocked(request)) {
         response.status(403).json({
           statusCode: 403,
           message:
