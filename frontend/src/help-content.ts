@@ -55,6 +55,13 @@ Las dos piden un motivo y te enseñan cómo queda la orden antes de guardar. Si 
 En la demo solo se pueden cambiar los partes que registras tú, no los de la planta simulada.`,
     },
     {
+      title: 'Si estás en la demo',
+      content: `Trabajas en una copia de la planta que es solo para ti: nadie más ve lo que haces.
+• Si sales y entras como operario o administrador en el mismo navegador, sigues en tu copia
+• A las 2 horas se borra entera. Arriba pone a qué hora
+• Si hay demasiadas visitas a la vez, verás la planta original sin poder cambiar nada`,
+    },
+    {
       title: 'Refresco automático',
       content: 'El panel actualiza órdenes y puestos cada 10 segundos. No necesitas recargar la página manualmente. Si haces cambios (crear, completar, eliminar) se reflejan inmediatamente.',
     },
@@ -104,6 +111,12 @@ Las piezas buenas y los defectos se suben automáticamente.`,
     {
       title: 'Control de calidad',
       content: 'Si tu puesto pide controles, la tarjeta avisa cuando toca. Pesa las bolsas, mira el sellado y la fecha, y guarda. Si sale «No conforme», sigue los pasos que aparecen y repite el control. Funciona también sin conexión.',
+    },
+    {
+      title: 'Si estás en la demo',
+      content: `Trabajas en una copia de la planta que es solo para ti: nadie más ve lo que haces.
+Registra un parte, sal y entra como supervisor en el mismo navegador: lo verás y podrás corregirlo.
+A las 2 horas la copia se borra entera. Arriba pone a qué hora.`,
     },
     {
       title: '¿Quién soy en el panel?',

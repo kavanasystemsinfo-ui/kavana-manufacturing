@@ -10,6 +10,8 @@ export function limpiarSesionLocal(): void {
   localStorage.removeItem('kavana_role');
   localStorage.removeItem('kavana_tenant_name');
   localStorage.removeItem('kavana_workstation_name');
+  localStorage.removeItem('kavana_demo_llena');
+  // El pase de la demo (kavana_demo_pase) se queda: con él, salir y entrar con otro papel lleva a la misma copia.
 }
 
 /**
@@ -37,6 +39,11 @@ export async function cerrarSesion(): Promise<void> {
     await parada?.deshacer();
     return;
   }
+  await salirSinPreguntar();
+}
+
+/** Sale y recarga. Lo usa también la demo cuando la copia ya no existe: no queda nada que guardar. */
+export async function salirSinPreguntar(): Promise<void> {
   limpiarSesionLocal();
   await purgeLocalData();
   // Un ?demo= en la dirección volvería a entrar nada más recargar.

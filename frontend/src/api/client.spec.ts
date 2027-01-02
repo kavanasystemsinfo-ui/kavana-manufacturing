@@ -1,5 +1,6 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { callApiWithTimeout, SesionCaducadaError } from './client.js';
+import { SESION_RECHAZADA } from '../utils/demo-planta.js';
 
 describe('API Client (callApiWithTimeout)', () => {
   beforeEach(() => {
@@ -77,6 +78,18 @@ describe('API Client (callApiWithTimeout)', () => {
 
     await expect(callApiWithTimeout('/api/test')).rejects.toBeInstanceOf(SesionCaducadaError);
     await expect(callApiWithTimeout('/api/test')).rejects.toThrow('La sesión ha caducado');
+  });
+
+  it('un 401 avisa a la pantalla, y otros errores no', async () => {
+    const dispatchEvent = vi.fn();
+    vi.stubGlobal('window', { setTimeout: globalThis.setTimeout, clearTimeout: globalThis.clearTimeout, dispatchEvent });
+    const responde = (status: number) => vi.stubGlobal('fetch', vi.fn().mockResolvedValue({ ok: false, status, json: async () => ({}) }));
+    responde(403);
+    await expect(callApiWithTimeout('/api/test')).rejects.toThrow();
+    expect(dispatchEvent).not.toHaveBeenCalled();
+    responde(401);
+    await expect(callApiWithTimeout('/api/test')).rejects.toThrow();
+    expect(dispatchEvent.mock.calls[0][0].type).toBe(SESION_RECHAZADA);
   });
 
   it('sin token guardado no envía cabecera Authorization (antes enviaba "mock-token")', async () => {

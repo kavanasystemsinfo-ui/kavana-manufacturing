@@ -49,6 +49,8 @@ export class GlobalAdminService {
     const r = await postgresPool.query(
       `SELECT id, name, subdomain, status, feature_matrix, custom_fields_schema, governance_version, created_at, updated_at
        FROM tenants
+       -- Las copias temporales de la demo no son clientes.
+       WHERE demo_copy_expires_at IS NULL
        ORDER BY created_at DESC`
     );
     return r.rows.map((row) => ({

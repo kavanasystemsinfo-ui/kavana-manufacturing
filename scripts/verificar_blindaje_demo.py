@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Verifica contra la demo real (nginx :8080 → backend :3001 → Postgres local)
-el alcance nuevo del blindaje: DELETE bloqueado, movimiento de estado permitido.
+el alcance del blindaje: en la copia del visitante, DELETE bloqueado y movimiento de
+estado permitido; en la planta original, solo lectura.
 
 Uso: python3 verificar_blindaje_demo.py
 No imprime credenciales ni tokens.
@@ -12,6 +13,7 @@ import urllib.request
 BASE = "http://localhost:8080"
 ORIGIN = "http://localhost:8080"
 USUARIO = {"subdomain": "demo", "username": "047", "password": "kavana"}
+ENTRADA = {"role": "supervisor"}
 
 resultados: list[tuple[bool, str]] = []
 
@@ -36,8 +38,8 @@ def check(ok: bool, descripcion: str, detalle: str = "") -> None:
     resultados.append((ok, f"{descripcion}{(' · ' + detalle) if detalle else ''}"))
 
 
-# 1. Login real por la puerta del navegador (con Origin, que curl no manda por defecto)
-status, texto = call("POST", "/api/v1/auth/login-by-tenant", body=USUARIO)
+# 1. Entrada de un visitante por el botón (con Origin, que curl no manda por defecto)
+status, texto = call("POST", "/api/v1/auth/demo-login", body=ENTRADA)
 check(status == 200 or status == 201, "login del supervisor por la demo", f"HTTP {status}")
 if status not in (200, 201):
     print("LOGIN FALLIDO:", texto[:300])
@@ -85,7 +87,13 @@ check(status == 403 and "Demo de solo lectura" in texto, "DELETE /incidencias/:i
 status, texto = call("PUT", f"/api/v1/workstations/{puesto_id}", token, {"name": puesto_nombre + " (visitante)"})
 check(status == 403, "PUT /workstations/:id (catálogo) sigue bloqueado", f"HTTP {status}")
 
-# 8. La ficha sigue viva
+# 8. La planta original no admite escrituras, ni con la contraseña de una cuenta pública
+status, texto = call("POST", "/api/v1/auth/login-by-tenant", body=USUARIO)
+original = json.loads(texto).get("token")
+status, texto = call("POST", "/api/v1/orders", original, {})
+check(status == 403 and "planta original" in texto, "la planta original es de solo lectura", f"HTTP {status}")
+
+# 9. La ficha sigue viva
 status, _ = call("GET", "/api/v1/orders?limit=1", token)
 check(status == 200, "la demo sigue sirviendo datos tras los cambios", f"HTTP {status}")
 

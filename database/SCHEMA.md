@@ -19,6 +19,9 @@ Tabla raíz del multi-tenant. Cada cliente es un tenant.
 | `feature_matrix` | `JSONB` | Feature flags del tenant |
 | `governance_version` | `INTEGER` | Versión de gobernanza |
 | `hard_limits` | `JSONB` | Límites del plan |
+| `demo_copy_expires_at` | `TIMESTAMPTZ` | Migración 050. Solo en las copias temporales de la demo: a esa hora caducan y se borran enteras. NULL en las demás |
+
+Una copia de la demo es un tenant con `id` de 1.000.000.000 en adelante (secuencia `demo_copy_tenant_seq`). `tenants_demo_copy_check` obliga a que el rango y la marca vayan juntos, así que un cliente no puede quedar marcado. Las crean y las borran las funciones `demo_copia_reservar`, `demo_copia_rellenar`, `demo_copia_descartar` y `demo_copia_borrar_caducada`; `demo_copia_tablas` dice qué tablas se copian. Ver `docs/SIMULADOR-DEMO.md`.
 
 **RLS:** No (tabla global de administración)
 **Índices:** `idx_tenants_subdomain`, `idx_tenants_feature_matrix_path`, `idx_tenants_governance_version`, `idx_tenants_hard_limits_path`

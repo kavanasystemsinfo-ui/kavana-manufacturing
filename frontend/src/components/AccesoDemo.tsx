@@ -1,4 +1,5 @@
 import { DemoWakeNotice } from './DemoWakeNotice.js';
+import { copiaCaducadaAlAbrir } from '../utils/demo-copia.js';
 
 export const DEMO_ROLES = [
   { key: 'operario', label: 'Operario', description: 'Registra producción en la tablet del puesto' },
@@ -24,8 +25,13 @@ export function AccesoDemo({ isClassic, entrando, error, onEntrar }: Props) {
         Prueba la demo
       </h2>
       <p className={`mb-3 text-sm ${isClassic ? 'text-gray-600' : 'text-gray-400'}`}>
-        Sin registro. Elige con qué papel quieres entrar.
+        Sin registro. Elige con qué papel quieres entrar: tendrás una copia de la planta solo para ti, que se borra sola a las 2 horas.
       </p>
+      {copiaCaducadaAlAbrir() && (
+        <p role="status" className={`mb-3 rounded-md border px-4 py-3 text-sm ${isClassic ? 'border-blue-200 bg-blue-50 text-blue-900' : 'border-slate-600 bg-slate-800 text-slate-100'}`}>
+          Tu copia anterior ha caducado y se ha borrado. Al entrar tendrás una nueva.
+        </p>
+      )}
       <div className="space-y-2" role="group" aria-label="Roles de demo">
         {DEMO_ROLES.map(({ key, label, description }) => (
           <button

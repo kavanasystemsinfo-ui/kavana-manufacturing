@@ -103,7 +103,7 @@ Un supervisor o un administrador puede arreglar un parte mal tecleado. El operar
 - Si la tablet vuelve a enviar un parte corregido o anulado (mismo `id`), se responde «ya sincronizado» y no se crea. Apuntar a mano el mismo tramo después de anularlo sí entra, porque lleva otro `id`.
 - `GET /orders/:id/activity` devuelve los partes con `version`, `editable` y `changes`, y también los anulados, con `voided: true`.
 - `oee_metrics` no necesita nada: el recálculo borra el periodo y lo rehace desde los partes, y hoy ningún proceso lo encola.
-- En la demo pública solo se cambian los partes de las cuentas públicas (`parteBloqueadoEnDemo`).
+- En la copia de la demo de un visitante solo se cambian los partes de las cuentas públicas; en la planta original, ninguno (`parteBloqueadoEnDemo`).
 
 ## Máquina de estados
 

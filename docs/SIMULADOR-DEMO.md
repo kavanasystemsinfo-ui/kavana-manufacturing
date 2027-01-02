@@ -3,6 +3,40 @@
 La demo pública (tenant 100, base `kavana_mes`) se mantiene "viva" con un simulador
 sin IA, determinista y que se puede relanzar las veces que haga falta.
 
+## Una copia para cada visitante (T-232)
+
+Quien entra con un botón de la demo trabaja en una copia temporal de la planta 100, solo para él. La original la escriben
+el simulador y la cuenta propia; para cualquier otro es de solo lectura, también entrando con usuario y contraseña.
+
+- **Qué es**: una fila en `tenants` con `demo_copy_expires_at` y un id de 1.000.000.000 en adelante, más todas sus filas con
+  identificadores nuevos. Lo hacen las funciones `demo_copia_*` de la migración 050, llamadas desde
+  `backend/src/auth-login/demo-copias.ts`.
+- **Volver a la suya**: el navegador guarda un pase firmado por el servidor (`kavana_demo_pase`), que sobrevive a «Salir». Con
+  otro papel se sigue en la misma copia. Un pase cambiado, ajeno o caducado da una copia nueva.
+- **Caducidad**: 2 horas desde que se crea. Los tokens acaban con ella.
+- **Borrado**: lo lanza la API cada vez que entra alguien, sin hacerle esperar. De respaldo, `scripts/borrar-copias-demo.cjs` en cada
+  pasada de GitHub Actions. Solo caen las marcadas y caducadas: una restricción impide marcar la 1, la 100 o una empresa real.
+- **Tope**: 20 a la vez (`MAX_COPIAS_DEMO`), contando las caducadas sin borrar. Al llegar, se entra en la original en solo lectura.
+- **Dentro de la copia** rigen las reglas de siempre de la demo (`demo-readonly.middleware.ts`).
+- La copia es una foto del momento en que se entra: el simulador no la hace avanzar.
+
+Se copia todo el histórico. Recortar a 14 días ahorraba medio segundo, pero las órdenes viejas enseñarían totales sin sus partes.
+
+Medido en local el 2027-01-02, con 9.608 partes, 326 órdenes y 1.690 controles (en Neon no está medido):
+
+| Qué | Cuánto |
+|---|---|
+| Entrar por primera vez | 0,6 a 0,7 s |
+| Volver con otro papel | 0,02 s |
+| Espacio de una copia | 6,7 MB |
+| Borrar una copia | 0,15 s |
+| Base entera con 20 copias, tras varias rondas de crear y borrar | 240 MB, estable |
+
+El tiempo y el espacio crecen con la planta original, que gana unos 1.400 partes por semana y no se recorta. Con 30.000 partes
+cada copia rondará los 20 MB: entonces toca bajar el tope o recortar la original.
+
+**Una tabla nueva con `tenant_id`** tiene que entrar en `demo_copia_tablas()`, copiada o excluida. Si falta, falla `demo-copias.db.spec.ts`.
+
 ## Calendario de planta (hora de Madrid)
 
 - **Jornada del día D (lunes a viernes)**: de las 22:00 de D-1 a las 22:00 de D, en tres turnos:
@@ -47,18 +81,20 @@ El modelo empieza siempre el 2026-11-16 y da siempre lo mismo: solo cambia hasta
 `simulate-daily-manufacturing.cjs` en `/root/.hermes/profiles/kavana/scripts/manufacturing-sim/`, junto a `db.cjs`,
 `planta-calendario.cjs` y `planta-dos-lineas.cjs`):
 
-1. Retira los partes, los controles de calidad y las órdenes sin partes que los visitantes crearon hace más de 24 horas.
+1. Retira los partes, los controles de calidad y las órdenes sin partes que las cuentas públicas crearon hace más de 24 horas.
+   Desde que cada visitante tiene su copia ya no los crean: queda por lo que hubiera de antes.
 2. Escribe los últimos 3 días. Cada fila tiene un identificador fijo, así que relanzarlo no duplica nada y
    repone las órdenes, partes e incidencias de la planta que un visitante haya cambiado o borrado.
 
-Un visitante solo puede corregir o anular los partes de las cuentas públicas (`1094`, `047`, `admin`), nunca los de los
-operarios simulados: si les moviera las horas, el siguiente parte del simulador chocaría con el límite de solapes y el cron
-fallaría (T-231). Lo que queda en `work_block_changes` no lo borra ninguna limpieza, pero en la demo deja de verse a las 24 horas.
+En su copia, un visitante solo puede corregir o anular los partes de las cuentas públicas (`1094`, `047`, `admin`), nunca los de los
+operarios simulados (T-231). La regla viene de
+cuando todos compartían la planta y mover esas horas hacía fallar el cron. Lo que queda en `work_block_changes` no lo borra ninguna limpieza, pero en la demo deja de verse a las 24 horas.
 
 ## El mismo cron en GitHub Actions (T-217)
 
 `.github/workflows/simulador-demo.yml` lanza lo mismo sin el VPS: la simulación cada hora (minuto 23) y la limpieza de
 visitantes con 15 intentos entre la 01:08 y las 05:48 UTC (basta con uno; repetirla no toca los datos de la planta).
+En todas las pasadas borra además las copias caducadas de los visitantes.
 Está apagado hasta que se configure en el repo (Settings, Secrets and variables, Actions):
 
 - Secretos `DEMO_PGHOST`, `DEMO_PGUSER` y `DEMO_PGPASSWORD`: los mismos valores que usa el VPS.

@@ -176,6 +176,7 @@
   "ai_config": "jsonb",
   "created_at": "timestamp with time zone",
   "custom_fields_schema": "jsonb",
+  "demo_copy_expires_at": "timestamp with time zone",
   "feature_matrix": "jsonb",
   "governance_version": "bigint",
   "hard_limits": "jsonb",

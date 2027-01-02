@@ -126,6 +126,10 @@ consulta** en 10 archivos. Agrupados por lo que hay que hacer:
 | **Ya correcto** | `incidencia-uploads.service.ts` :76 (usa una función `SECURITY DEFINER`) | Nada. |
 | **Deuda aparte** | `incidencia-uploads.service.ts` :98 (`set_config(..., false)`, alcance de sesión sobre una conexión del pool: puede filtrar el contexto a la siguiente consulta de esa conexión); `report-export.ts` :40 lee `cost_records`, tabla que no existe (la app escribe `cost_entries`) | Arreglar de paso: son bugs propios, no del RLS. |
 
+**Copias de la demo (migración 050, 2027-01-02):** no añaden consultas a este inventario. Crear, llenar, leer la cuenta y borrar
+una copia van por funciones `SECURITY DEFINER` con la planta de origen fija y solo `kavana_app` puede ejecutarlas; está probado con
+ese rol en `demo-copias.db.spec.ts`. Deben pertenecer a un rol que se salte RLS (en Neon, `neondb_owner`), como las de la 042.
+
 **No se aplica la 042 en producción hasta cerrar la fase 2**: `getCapabilities` corre en
 casi toda petición y, con el catálogo de plantas cerrado y sin contexto, dejaría la
 aplicación sin capacidades.

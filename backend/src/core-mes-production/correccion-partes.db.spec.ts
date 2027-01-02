@@ -21,7 +21,8 @@ const HAY_BASE = Boolean(process.env.DATABASE_URL);
 
 const PLANTA = 900011n;
 const OTRA = 900012n;
-const DEMO = 100n;
+/** Una copia de la demo como la que recibe cada visitante; en la original no se escribe. */
+const DEMO = 2000000011n;
 
 const id = {
   operario: randomUUID(),
@@ -101,7 +102,6 @@ async function nuevaOrden(opciones: { cantidad?: number; estado?: string; unidad
 describe.skipIf(!HAY_BASE)('corregir y anular partes', () => {
   let ordenA: string;
   const PLANTAS = [String(PLANTA), String(OTRA)];
-  let demoCreadaAqui = false;
 
   async function limpiarDemo() {
     await filas(`DELETE FROM orders WHERE tenant_id = $1 AND created_by = 'correccion-spec'`, [String(DEMO)]);
@@ -112,14 +112,13 @@ describe.skipIf(!HAY_BASE)('corregir y anular partes', () => {
 
   beforeAll(async () => {
     if (!HAY_BASE) return;
-    await filas(`DELETE FROM tenants WHERE id = ANY($1::bigint[])`, [PLANTAS]);
+    await limpiarDemo();
+    await filas(`DELETE FROM tenants WHERE id = ANY($1::bigint[])`, [[...PLANTAS, String(DEMO)]]);
     await filas(
       `INSERT INTO tenants (id, name, subdomain, status, feature_matrix)
        VALUES ($1, 'Correcciones A', 'correcciones-a', 'active', '{}'), ($2, 'Correcciones B', 'correcciones-b', 'active', '{}')`, PLANTAS);
-    // La planta de la demo puede estar ya sembrada en esta base: no se borra, solo se usa.
-    demoCreadaAqui = (await filas(
-      `INSERT INTO tenants (id, name, subdomain, status, feature_matrix) VALUES ($1, 'Demo', 'demo-correcciones', 'active', '{}')
-       ON CONFLICT (id) DO NOTHING RETURNING id`, [String(DEMO)])).length > 0;
+    await filas(
+      `INSERT INTO tenants (id, name, status, feature_matrix, demo_copy_expires_at) VALUES ($1, 'Demo', 'active', '{}', now() + interval '1 hour')`, [String(DEMO)]);
 
     const usuario = (planta: bigint, uid: string, username: string, role: KavanaRole, nombre: string | null = null, apellido: string | null = null) =>
       filas(`INSERT INTO users (tenant_id, id, username, password_hash, role, is_active, first_name, last_name) VALUES ($1, $2, $3, 'x', $4, true, $5, $6)`,
@@ -136,7 +135,7 @@ describe.skipIf(!HAY_BASE)('corregir y anular partes', () => {
 
   afterAll(async () => {
     if (!HAY_BASE) return;
-    await filas(`DELETE FROM tenants WHERE id = ANY($1::bigint[])`, [demoCreadaAqui ? [...PLANTAS, String(DEMO)] : PLANTAS]);
+    await filas(`DELETE FROM tenants WHERE id = ANY($1::bigint[])`, [[...PLANTAS, String(DEMO)]]);
     await postgresPool.end();
   });
 
@@ -411,15 +410,11 @@ describe.skipIf(!HAY_BASE)('corregir y anular partes', () => {
       let orderDemo: string;
       let deVisitante: SyncWorkBlockDto;
       let deSimulador: SyncWorkBlockDto;
-      // La cuenta 1094 puede existir ya en esta base (planta sembrada): se usa la que haya.
-      let cuentaPublica: string = id.visitante;
 
       beforeAll(async () => {
         if (!HAY_BASE) return;
         await limpiarDemo();
-        const [ya] = await filas<{ id: string }>(`SELECT id FROM users WHERE tenant_id = $1 AND username = '1094'`, [String(DEMO)]);
-        if (ya) cuentaPublica = ya.id;
-        else await filas(`INSERT INTO users (tenant_id, id, username, password_hash, role) VALUES ($1, $2, '1094', 'x', 'operario')`, [String(DEMO), id.visitante]);
+        await filas(`INSERT INTO users (tenant_id, id, username, password_hash, role) VALUES ($1, $2, '1094', 'x', 'operario')`, [String(DEMO), id.visitante]);
         await filas(`INSERT INTO users (tenant_id, id, username, password_hash, role) VALUES ($1, $2, 'corr-op08', 'x', 'operario')`, [String(DEMO), id.simulado]);
         await filas(`INSERT INTO workstations (tenant_id, id, code, name) VALUES ($1, $2, 'CORR-DEMO', 'Puesto demo')`, [String(DEMO), id.puestoDemo]);
       });
@@ -431,7 +426,7 @@ describe.skipIf(!HAY_BASE)('corregir y anular partes', () => {
         await filas(`DELETE FROM orders WHERE tenant_id = $1 AND created_by = 'correccion-spec'`, [String(DEMO)]);
         orderDemo = await nuevaOrden({ planta: DEMO, puesto: id.puestoDemo });
         const enDemo = { tenant_id: DEMO, workstation_id: id.puestoDemo, produced_quantity: 100 };
-        deVisitante = parte(orderDemo, { ...enDemo, operator_id: cuentaPublica });
+        deVisitante = parte(orderDemo, { ...enDemo, operator_id: id.visitante });
         deSimulador = parte(orderDemo, { ...enDemo, operator_id: id.simulado });
         await registrar(deVisitante);
         await registrar(deSimulador);
